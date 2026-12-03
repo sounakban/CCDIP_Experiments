@@ -1,124 +1,58 @@
-# Using, once environment is set up
+# Running on the NYU HPC
 
-To check what to do to set up environment look at next section
+How to run the paper's cluster jobs on NYU's Torch cluster: a Singularity container with
+a writable overlay holding a conda environment, and the Slurm job files in `scripts/`. The
+first section is the one-time setup; the second is day-to-day use. A general introduction to
+the cluster is at https://github.com/curlsloth/NYU-HPC-4-newbies.
 
-Always deploy from project directory for it to be trated as root
-```console
-cd /scratch/${USER}/psychdrive-files
+## Directory structure on the cluster
+
+Everything lives in one project directory on the HPC scratch partition. For the rest of the tutorial, the following directory structure is assumed:
+
 ```
-## Interactive terminal
-
-Get compute resources allocated
-```console
-srun --cpus-per-task=4 --mem=10GB --time=01:00:00 --pty /bin/bash
-```
-
-Start singularity container and load environment
-```console
-singularity exec --fakeroot --overlay overlay-25GB-500K.ext3:rw /share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif /bin/bash
-source /ext3/env.sh
-conda activate puffer_env
+/scratch/${USER}/psychdrive-files/
+├── overlay-25GB-500K.ext3     the writable overlay: miniforge and the conda environment
+├── slurm_output/              job logs (create it in step 1: Slurm opens the log file before a job starts and does not create a missing directory)
+└── <the clone>/               this repository; the jobs are submitted from its root
 ```
 
-For GPU requests:
-```console
-cd /scratch/${USER}/psychdrive-files/
-srun --cpus-per-task=50 --mem=60GB --gres=gpu:1 --time=01:30:00 --pty /bin/bash
-singularity exec --nv --fakeroot --overlay overlay-25GB-500K.ext3:rw /share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif /bin/bash
-source /ext3/env.sh
-conda activate puffer_env
-cd PsychDrive
-```
+No job file contains a user- or clone-specific path: the `sbatch` jobs find the clone through
+the directory they were submitted from (the model-comparison driver through its own
+location) and expect the overlay and `slurm_output/` in its parent. The absolute paths that
+remain are the cluster's own: the shared Singularity image under `/share/apps/images/`, and
+system paths such as `/bin/bash`, `/ext3` and `/tmp` inside the container.
 
+## First-time setup
 
-## Other useful commands
+### 1. Project directory and overlay
 
-Call an sbatch script
-```console
-sbatch extras/server_instructions/train_ppo_hpc2.sbatch
-```
-
-Check for currently active jobs
-```console
-squeue --me
-```
-
-Kill a currently running job
-```console
-scancel 4705823
-```
-
-Activate console for an active job
-```console
-srun --jobid=4705823 --pty bash
-```
-
-Get CPU usage
-```console
-htop -u ${USER}
-```
-
-Get GPU usage
-```console
- watch -n 1 nvidia-smi
-```
-
-
-
-# First time setup
-
-Detailed guide: https://github.com/curlsloth/NYU-HPC-4-newbies
-
-## Set up environment
-
-Create a directory for the project (where everything will be kept):
 ```console
 mkdir /scratch/${USER}/psychdrive-files
 cd /scratch/${USER}/psychdrive-files
-```
-
-Copy an appropriate gzipped overlay images from the overlay directory. overlay-15GB-500K.ext3.gz is good enough for this project.
-```console
+mkdir slurm_output
 cp -rp /share/apps/overlay-fs-ext3/overlay-25GB-500K.ext3.gz .
-gunzip overlay-15GB-500K.ext3.gz
+gunzip overlay-25GB-500K.ext3.gz
 ```
 
-You can browse available images to see available options.
-```console
-ls /share/apps/overlay-fs-ext3
-```
+`ls /share/apps/overlay-fs-ext3` lists the available overlay sizes and
+`ls /share/apps/images/` the Singularity images. The job files use
+`/share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif`.
 
-Choose a corresponding Singularity image. For this example we will use the following image.
-```console
-/share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif
-```
+### 2. Miniforge inside the overlay
 
-For Singularity image available on nyu HPC Torch, please check the singularity images folder.
-```console
-ls /share/apps/images/
-```
+Start the container with the overlay writable (`:rw`) and install miniforge into `/ext3`:
 
-Launch the appropriate Singularity container in read/write mode (with the :rw flag): start a bash shell inside the referenced Singularity Container overlaid with the 15GB 500K set up earlier.
 ```console
 singularity exec --fakeroot --overlay overlay-25GB-500K.ext3:rw /share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif /bin/bash
-```
-
-Inside the container, download and install miniforge to /ext3/miniforge3.
-```console
 wget --no-check-certificate https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
 bash Miniforge3-Linux-x86_64.sh -b -p /ext3/miniforge3
-# rm Miniforge3-Linux-x86_64.sh # if you don't need this file any longer
+rm Miniforge3-Linux-x86_64.sh
 ```
 
-Create a wrapper script /ext3/env.sh using a text editor, like nano:
-```console
-touch /ext3/env.sh
-nano /ext3/env.sh
-```
+Create `/ext3/env.sh` (for instance with `nano /ext3/env.sh`) with this content; every later
+session sources it to activate conda:
 
-The wrapper script will activate your conda environment, to which you will be installing your packages and dependencies. The script should contain the following.
-
-```console
+```bash
 #!/bin/bash
 
 unset -f which
@@ -128,130 +62,118 @@ export PATH=/ext3/miniforge3/bin:$PATH
 export PYTHONPATH=/ext3/miniforge3/bin:$PATH
 ```
 
-Activate your conda environment with the following:
+Then, still inside the container:
+
 ```console
 source /ext3/env.sh
-```
-
-If you have the "defaults" channel enabled, please disable it with:
-```console
-conda config --remove channels defaults
-```
-
-Now that your environment is activated, you can update and install packages:
-```console
+conda config --remove channels defaults      # only if the "defaults" channel is enabled
 conda update -n base conda -y
 conda clean --all --yes
-conda install pip ipykernel -y # Note: ipykernel is required to run as a kernel 
-```
-
-To confirm that your environment is appropriately referencing your Miniforge installation, try out the following:
-```console
-unset -f which
-which conda
-# output: /ext3/miniforge3/bin/conda
-
-which python
-# output: /ext3/miniforge3/bin/python
-
-python --version
-# output: Python 3.11.10
-
-which pip
-# output: /ext3/miniforge3/bin/pip
-
+conda install pip ipykernel -y
+which conda      # /ext3/miniforge3/bin/conda
+which python     # /ext3/miniforge3/bin/python
 exit
-# exit Singularity
 ```
 
-## Interactive job
+### 3. The project environment
 
-Start an interactive job (get assigned a compute node), with adequate compute and memory resources to install packages:
-```console
-srun --cpus-per-task=2 --mem=10GB --time=01:00:00 --pty /bin/bash
-```
+Package installation needs a compute node. Request one with a GPU, enter the container with
+the overlay writable, and activate conda:
 
-with a gpu:
 ```console
 srun --cpus-per-task=2 --mem=10GB --gres=gpu:1 --time=01:00:00 --pty /bin/bash
-```
-
-After it is running, you’ll be redirected to a compute node. From there, run singularity to setup on conda environment, same as you were doing on login node.
-```console
-# Your prompt should now look something like this once your jobs starts: [NetID@cm001 psychdrive-files]$
-
-singularity exec --fakeroot --overlay overlay-25GB-500K.ext3:rw /share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif /bin/bash
-# Singularity>
-
-# For GPU Passthrough, use:
 singularity exec --nv --fakeroot --overlay overlay-25GB-500K.ext3:rw /share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif /bin/bash
-# Singularity>
-
 source /ext3/env.sh
+nvidia-smi       # confirms the GPU is visible
 ```
 
-## Set up PsychDrive
+Clone the repository into the project directory and create the environment. The order
+matters: pufferlib first (installing it later downgrades packages it depends on), then the
+project's dependencies, then torch for the image's CUDA version:
 
-Ensure you have requested a GPU node. Confirm with:
 ```console
-nvidia-smi
-```
-
-Clone the repo from github 
-```console
-git clone https://github.com/sounakban/PsychDrive.git
-cd PsychDrive
-```
-
-Create a new conda environment and activate it
-```console
+git clone https://github.com/sounakban/CCDIP_Experiments.git
+cd CCDIP_Experiments
 conda create -n puffer_env python=3.13 -y
 conda activate puffer_env
-```
-
-Install pufferlib first, since installing it later will replace existing packages with older versions
-NOTE: pufferlib is only available for unix-based systems
-```console
 pip install pufferlib==3.0.0
-```
-
-Then install all other dependencies (replaces old pufferlib dependencies with new versions)
-```console
 pip install -e .
-```
-
-Install Pytorch at the end (if correct version not already installed)
-Check https://pytorch.org/get-started/locally/ for CUDA X.X compatible installation command
-```console
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 ```
 
+Check https://pytorch.org/get-started/locally/ for the index URL matching another image's
+CUDA version. Finally unzip the human data once, inside the clone:
 
-
-EXTRA:
 ```console
-#!/bin/bash
-#
-#SBATCH --job-name=adv_puffer
-#SBATCH --nodes=1
-#SBATCH --cpus-per-task=32
-#SBATCH --mem=64GB
-#SBATCH --gres=gpu:1
-#SBATCH --time=14:00:00
-#SBATCH --account torch_pr_355_tandon_priority
-#SBATCH --mail-type=END
-#SBATCH --mail-user=<NetID>@nyu.edu
-
-module purge
-singularity exec --nv /scratch/<NetID>/singularity_images/puffer.sif bash << EOF
-set -e
-cd /scratch/<NetID>/PufferDrive/
-source .venv/bin/activate
-python setup.py build_ext --inplace --force
-nice -n 19 python extras\server_instructions\gpu_heartbeat.py &
-HEARTBEAT_PID=$!
-echo "Started Smart Heartbeat with PID: $HEARTBEAT_PID"
-puffer train puffer_drive --wandb --wandb-project adv_exp9
-kill $HEARTBEAT_PID
-EOF
+python -c "import zipfile; zipfile.ZipFile('human_modeling/data/exp1_filtered.zip').extractall('human_modeling/data')"
 ```
+
+## Day-to-day use
+
+### Submitting the paper's jobs
+
+From the login node, go to the root of the clone, update it, and submit. Every job file
+documents its own inputs and outputs in its header.
+
+```console
+cd /scratch/${USER}/psychdrive-files/CCDIP_Experiments
+git pull
+sbatch extras/server_instructions/scripts/train_hlr_llp.sbatch              # train the SP
+sbatch extras/server_instructions/scripts/train_hlr_hlp.sbatch              # train the SSP (SP_DIR in the file)
+bash   extras/server_instructions/scripts/inference_model_comparison.sbatch # three jobs: fit, validate after fit, recovery independently
+sbatch extras/server_instructions/scripts/inference_full_visibility_sanity.sbatch
+```
+
+For an email when a job ends, give the address on the command line; it is never written into
+a job file:
+
+```console
+sbatch --mail-type=END --mail-user=<address> extras/server_instructions/scripts/train_hlr_llp.sbatch
+MAIL_USER=<address> bash extras/server_instructions/scripts/inference_model_comparison.sbatch
+```
+
+The model-comparison driver is run with `bash`, not `sbatch`, so it takes the address from
+the `MAIL_USER` environment variable and passes it to the three jobs it submits.
+
+Outputs land in the clone's git-ignored `temp/` and the logs in `../slurm_output/`.
+
+### Watching and stopping jobs
+
+```console
+squeue --me                               # the queue
+tail -f ../slurm_output/train_SP_<JOBID>.out
+scancel <JOBID>                           # stop a job
+srun --jobid=<JOBID> --pty bash           # a shell on a running job's node
+htop -u ${USER}                           # CPU use on that node
+watch -n 1 nvidia-smi                     # GPU use on that node
+```
+
+### Interactive sessions
+
+For trying things by hand, allocate a node, enter the container and activate the
+environment. Mount the overlay read-only (`:ro`) whenever a job may be using it at the same
+time; the jobs themselves mount it read-only.
+
+CPU only:
+
+```console
+cd /scratch/${USER}/psychdrive-files
+srun --cpus-per-task=4 --mem=10GB --time=01:00:00 --pty /bin/bash
+singularity exec --fakeroot --overlay overlay-25GB-500K.ext3:ro /share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif /bin/bash
+source /ext3/env.sh
+conda activate puffer_env
+cd CCDIP_Experiments
+```
+
+With a GPU (`--nv` passes it through):
+
+```console
+cd /scratch/${USER}/psychdrive-files
+srun --cpus-per-task=50 --mem=60GB --gres=gpu:1 --time=01:30:00 --pty /bin/bash
+singularity exec --nv --fakeroot --overlay overlay-25GB-500K.ext3:ro /share/apps/images/cuda13.0.1-cudnn9.13.0-ubuntu-24.04.3.sif /bin/bash
+source /ext3/env.sh
+conda activate puffer_env
+cd CCDIP_Experiments
+```
+
+Run every command from the root of the clone, as the job files do.

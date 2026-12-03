@@ -9,12 +9,11 @@ WHAT IS BEING TESTED
     shifted upward off the grid).
 
     The geometry is synthetic -- a hand-built kernel stand-in -- so this layer runs on
-    CPU in under a second with no checkpoint. The second layer of the gate, equality on
-    REAL episode tables, runs in the step-2 gate script once the GPU is free.
+    CPU in under a second with no checkpoint. Equality on REAL episode tables needs the
+    checkpoint and is not checked in this file.
 
     A test also proves the equality check CAN fail (one perturbed cell must break it),
-    per the repo rule that a check which has never failed on known-bad input is not
-    evidence.
+    because a check that has never failed on known-bad input is not evidence.
 
 No checkpoint and no GPU.
 """
@@ -149,10 +148,10 @@ class ForwardTorchMatchesNumpy(unittest.TestCase):
 
     def test_gradient_flows_to_the_choice_tables(self):
         """
-        The port's second purpose: exact gradients with no probing step.
+        The torch path's second purpose: exact gradients with no probing step.
 
         The choice tables are where the coefficients enter, so a gradient that reaches
-        them (finite, not all zero) is the property the gradient-locating plan needs.
+        them (finite, not all zero) is the property gradient fitting (``fit_gradient.py``) needs.
         """
         rho, emis, kern = make_tables(31)
         rho_t = [torch.tensor(a, dtype=torch.float64, requires_grad=True) for a in rho]
@@ -170,7 +169,7 @@ class ForwardTorchMatchesNumpy(unittest.TestCase):
         rho, emis, kern = make_tables(2)
         ref = forward_pass(rho, emis, kern)
         rho_bad = [a.copy() for a in rho]
-        # | Two traps this test has already fallen into, both now avoided. The cell must
+        # | Two traps to avoid. The cell must
         # | be POSSIBLE (adding to -inf changes nothing), and it must be CONSULTED: when
         # | no subtask dies at a transition, no new one is drawn, and the next step's
         # | choice table is legitimately ignored -- in this geometry that makes step 3's
@@ -185,8 +184,7 @@ class ForwardTorchMatchesNumpy(unittest.TestCase):
         """
         Device equality; opt-in so unit runs never contend with a GPU job in flight.
 
-        Enabled by ``ALLOW_GPU_TESTS=1``; the step-3 gate script sets it once the
-        current chain has drained.
+        Enabled by setting ``ALLOW_GPU_TESTS=1`` when no other GPU job is running.
         """
         if not (torch.cuda.is_available() and os.environ.get("ALLOW_GPU_TESTS") == "1"):
             self.skipTest("GPU test disabled (set ALLOW_GPU_TESTS=1 with a free GPU)")

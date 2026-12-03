@@ -1,9 +1,8 @@
 """
 Model comparison across the fitted variants: per-episode likelihood, BIC, and which variant
-each episode prefers. The V4 counterpart of the AAAI pipeline's `nll_comparison.png`,
-`bic_comparison.png`, `best_fit_counts.png` and `bic_and_best_fit.png`
-(`inference_aaai/scripts/plot_heuristic_fit_results.py`), read off the
-`fit_variant_<name>.csv` files `run_human_inference.py` writes.
+each episode prefers (`nll_comparison.png`, `bic_comparison.png`, `best_fit_counts.png`,
+`bic_and_best_fit.png`), read off the `fit_variant_<name>.csv` files
+`run_human_inference.py` writes.
 
 WHAT IS COMPARED, AND ON WHAT
     Every number here is computed from `logL_mode`, the log-likelihood at the gradient PEAK:
@@ -28,17 +27,17 @@ THE PAIRED DIFFERENCE, NOT ONLY THE MEANS
 THE BEST-FIT COUNT
     Per episode, the lowest-BIC variant wins only if it beats the runner-up by
     ``BIC_DELTA_THRESHOLD`` = 10, Kass & Raftery's "very strong evidence" line (1995, "Bayes
-    factors", JASA 90:773-795); anything closer is counted as ambiguous, as the AAAI figure did.
+    factors", JASA 90:773-795); anything closer is counted as ambiguous.
 
 NESTING VIOLATIONS
     The variants form a chain, C in B in A' in A (`variants.NESTED_PAIRS`): each larger model
     can reproduce the smaller one's solution exactly, so its peak log-likelihood must be at
     least the smaller's. An episode where it is not is the OPTIMISER stopping short, not
     evidence about the models, and it biases BIC toward the smaller model. The summary counts
-    such episodes per pair with the worst shortfall in nats. MEASURED before the fits were
-    chained (Entry 35 addendum 2): 3 of 23 episodes, up to 19.9 nats, for C over B.
-    When `--variants` leaves a link out (A' is fitted as A's warm start but not reported,
-    Entry 35 addendum 3), each reported variant is checked against the reported one below
+    such episodes per pair with the worst shortfall in nats. MEASURED with every variant
+    started from the midpoint (no chain): 3 of 23 episodes, up to 19.9 nats, for C over B.
+    When `--variants` leaves a link out (A' is fitted as A's warm start but not reported),
+    each reported variant is checked against the reported one below
     it, which it still contains through the chain.
 
 OUTPUTS in ``<results-dir>/plots/`` and ``<results-dir>/``
@@ -46,7 +45,8 @@ OUTPUTS in ``<results-dir>/plots/`` and ``<results-dir>/``
     `best_fit_counts.png`, `bic_and_best_fit.png`; `delta_bic_vs_<baseline>_and_best_fit.png`,
     every larger reported model minus the smallest reported one (C), above the best-fit
     counts -- raw BIC spreads over the episodes' own sizes (~2,000 to ~12,000) and hides the
-    70-80 point model differences that the paired difference shows;
+    70-80 point model differences that the paired difference shows -- and
+    `delta_bic_vs_<baseline>_and_best_fit_horizontal.png`, the same two panels side by side;
     `model_comparison.csv` (one row per variant) and `model_comparison_summary.txt` (the
     same, printed).
 
@@ -91,10 +91,10 @@ COLOR_EPISODE = "0.62"
 COLOR_AMBIGUOUS = "0.72"
 COLOR_ZERO_LINE = "0.45"
 
-# | Every text element at 3x matplotlib's 10 pt default (user, 2026-09-24, after 1.7x and 2.2x:
-# | the figures go into documents and slides). A viewer fits the image to its window, so what
-# | the eye sees is text size RELATIVE to the canvas: the width stays at 16 in (growing it with
-# | the text would cancel the increase) and long labels wrap instead.
+# | Every text element at 3x matplotlib's 10 pt default: the figures go into documents and
+# | slides. A viewer fits the image to its window, so what the eye sees is text size RELATIVE
+# | to the canvas: the width stays at 16 in (growing it with the text would cancel the
+# | increase) and long labels wrap instead.
 FONT_SCALE = 3.0
 FIG_WIDTH = 16.0
 HORIZONTAL_WIDTH = 30.0         # side-by-side delta + counts figure, two labelled panels wide
@@ -102,8 +102,8 @@ HEIGHT_SCALE = 2.0
 LABEL_WIDTH = 48                # characters per x-label line at the scaled size
 TICK_WIDTH = 24                 # characters per row-label line
 
-# | The mean diamond and its interval bar, 2.5x the first version's size (user, 2026-09-24),
-# | shared by every panel that draws them.
+# | The mean diamond and its interval bar, MARKER_SCALE times the base sizes below, shared
+# | by every panel that draws them.
 MARKER_SCALE = 2.5
 _MEAN_STYLE: dict[str, Any] = dict(
     fmt="D", ecolor="0.2", markeredgecolor="white", zorder=4,
@@ -141,8 +141,9 @@ def available_variants(results_dir: Path) -> list[str]:
 
     The default model set of this script and of `participant_bic_tests.py`. The
     full-visibility sanity model is left out even when its file is present: it is not part of
-    the reported comparison (Entry 36), and the per-participant tests would mislabel it as a
-    nested "larger" model. Name it with ``--variants`` here to include it in the figures.
+    the reported comparison, and the per-participant tests would mislabel it as a
+    nested "larger" model. ``--variants`` cannot add it back either: ``main`` accepts only
+    the variants this function finds.
 
     :param results_dir: Directory holding `fit_variant_<name>.csv` files.
     :type results_dir: Path
@@ -157,8 +158,8 @@ def read_fit(path: Path) -> dict[tuple[str, int], dict[str, Any]]:
     """
     One variant's fit file as ``{(subject_id, game_index): {logL, k, n, no_progress,
     warm_start}}``. Ex: ``{("s", 1): {"logL": -1000.0, "k": 4, "n": 900, "no_progress": 1,
-    "warm_start": "C_no_cognitive_cost"}}``. A file without a `warm_start` column (written
-    before the chain) reads as ``"midpoint"``.
+    "warm_start": "C_no_cognitive_cost"}}``. A file without a `warm_start` column reads as
+    ``"midpoint"``.
 
     :param path: A `fit_variant_<name>.csv`.
     :type path: Path
@@ -171,8 +172,8 @@ def read_fit(path: Path) -> dict[tuple[str, int], dict[str, Any]]:
         reader = csv.DictReader(fh)
         needed = {"logL_mode", "n_free_params", "n_frames"}
         if reader.fieldnames is None or not needed <= set(reader.fieldnames):
-            raise ValueError(f"{path} lacks {sorted(needed - set(reader.fieldnames or []))}; "
-                             f"it predates the variant schema (Entry 35) -- refit")
+            raise ValueError(f"{path} lacks {sorted(needed - set(reader.fieldnames or []))}, "
+                             "the columns BIC needs -- refit")
         for r in reader:
             out[(r["subject_id"], int(r["game_index"]))] = {
                 "logL": float(r["logL_mode"]), "k": int(r["n_free_params"]),
@@ -412,7 +413,7 @@ SUMMARY_FIELDS = ["variant", "display", "n_episodes", "n_free_params", "nll_mean
 
 def format_summary(rows: list[dict[str, Any]], dropped: int) -> str:
     """
-    The summary as plain ASCII text (Rule 12), the same content as the CSV.
+    The summary as plain ASCII text, the same content as the CSV.
 
     :param rows: :func:`summary_rows`'s output.
     :type rows: list[dict[str, Any]]
@@ -459,14 +460,13 @@ def format_summary(rows: list[dict[str, Any]], dropped: int) -> str:
                       f"started from (no_progress = 1, warm_start = that model). Each ties "
                       f"that model's likelihood, so it can understate the larger model but "
                       f"never favour it. It IS the estimate when every coefficient the larger "
-                      f"model adds sits at a bound there (B started from C with cognitive "
-                      f"cost at 0: Entry 35 addendum 3), and a stall otherwise. The fit log "
+                      f"model adds sits at a bound there (e.g. B started from C with cognitive "
+                      f"cost at 0), and a stall otherwise. The fit log "
                       f"says which for each episode."]
     if cold:
         lines += ["", f"WARNING: {cold} fits never improved on their midpoint start "
                       f"(no_progress = 1). Those rows are NOT estimates and understate their "
-                      f"variant; re-fit them at a smaller step before quoting this table "
-                      f"(implementation.md Entry 34)."]
+                      f"variant; re-fit them at a smaller step before quoting this table."]
     return "\n".join(lines)
 
 
@@ -480,7 +480,7 @@ def _strip_panel(ax: Any, table_values: dict[str, np.ndarray], variants: list[st
     Horizontal strip per variant: jittered episode dots, then the mean with a +-1 SE bar.
 
     Variants read top to bottom in :data:`FIT_ORDER`; identity is the axis label, colour
-    only echoes it. No title (user convention 2026-09-22: captions carry titles).
+    only echoes it. No title: captions carry titles.
     """
     rng = np.random.default_rng(seed)
     for pos, v in enumerate(variants):
@@ -686,8 +686,7 @@ def draw_figures(table: dict[str, Any], variants: list[str], reference: str,
         save(fig, "bic_and_best_fit.png")
 
         # | Every larger model minus the smallest reported one beside the best-fit counts -- the
-        # | readable counterpart of bic_and_best_fit.png (user, 2026-09-24) -- stacked, and
-        # | again side by side (user, 2026-09-25).
+        # | readable counterpart of bic_and_best_fit.png -- stacked, and again side by side.
         pairs = baseline_pairs(variants)
         if pairs:
             base = f"delta_bic_vs_{pairs[0][0]}_and_best_fit"
@@ -708,10 +707,10 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results-dir", required=True,
                     help="directory holding fit_variant_<name>.csv; outputs land beside them")
-    ap.add_argument("--variants", nargs="+", default=None, choices=list(FIT_ORDER),
+    ap.add_argument("--variants", nargs="+", default=None, choices=list(ATTENTION_CHOOSING_VARIANTS),
                     metavar="NAME",
                     help="variants to report, any order (shown in FIT_ORDER). Default: every "
-                         "variant with a fit file. A variant fitted only as another's warm "
+                         "attention-choosing variant with a fit file. A variant fitted only as another's warm "
                          "start is left out here, not at the fit")
     args = ap.parse_args()
 

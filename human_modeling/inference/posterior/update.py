@@ -101,11 +101,8 @@ def summarize(
         # | Interval ends are read off the running total at CELL EDGES, then located
         # | inside the cell by a straight line. Walking the running total and printing
         # | whichever lattice value it first passes rounds every end to one of
-        # | `n_per_axis` values -- six, at the production setting -- so two participants
-        # | with genuinely different uncertainty print identical intervals. It is also
-        # | the same defect that, in the calibration gate, forced one draw in six to a
-        # | false extreme and manufactured an OVERCONFIDENT verdict (Entry 6a); this is
-        # | its sibling in the human-facing output.
+        # | `n_per_axis` values -- three, at the production setting (`fit_posterior`) -- so two participants
+        # | with genuinely different uncertainty would print identical intervals.
         # |
         # | Correct rather than merely smoother: a lattice point REPRESENTS ITS CELL --
         # | that is why points sit at cell midpoints and why the mean and spread are

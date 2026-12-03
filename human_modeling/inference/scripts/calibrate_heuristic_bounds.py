@@ -1,11 +1,11 @@
 """
 Heuristic-weight bounds, derived from the behavioural utility the weights compete against.
 
-WHAT THIS REPLACES
-    ``human_modeling/inference_aaai/scripts/calibrate_heuristic_weight_bounds.py``, whose rule
-    ``bound = 3 * u_beh_spread / feature_std`` produced ranges wide enough that the fitted
-    weights decided construal by themselves, overriding the trained policy -- the measured
-    cause of the AAAI over-collision (implementation.md Entry 33, and hlp_v2 Entry 9). That
+WHY THE BOUND IS NOT A RATIO OF POOLED SUMMARIES
+    The pooled rule ``bound = 3 * u_beh_spread / feature_std`` gives ranges wide enough that
+    the fitted weights decide construal by themselves, overriding the trained policy; MEASURED
+    in a fitting pipeline that used it, the fitted models collided far more often than the
+    people they were fitted to. The
     rule is wrong in three compounding ways, each of which widens the bound:
 
       1. Its numerator pools across decisions. The construal softmax normalises WITHIN one
@@ -78,7 +78,7 @@ from human_modeling.inference.model.choice import (HEURISTIC_NAMES, ChoiceModel,
                                                       _value_vehicle_distance)
 from human_modeling.inference.model.kernel import (OBS_FEATURES, EpisodeKernel,
                                                       build_episode_kernel)
-from modules.base_models.SSP.hlp_policy import hlp_all_goals_and_mask_logits
+from modules.hierarchical_model.SSP.hlp_policy import hlp_all_goals_and_mask_logits
 
 # ===========================================================================
 # 1. Module constants
@@ -86,12 +86,12 @@ from modules.base_models.SSP.hlp_policy import hlp_all_goals_and_mask_logits
 
 # | How far down the candidate list the heuristics should TOGETHER be able to reach, as a
 # | fraction of that decision's own best-to-worst U_beh spread.
-# | - 0.5: halfway to the worst candidate (the adopted target, Entry 33)
+# | - 0.5: halfway to the worst candidate (the target used)
 # | - a smaller value only lets them tip decisions the policy was near-indifferent about
 TARGET_FRACTION = 0.5
 
-# | Which quantile of the per-decision required weight becomes the bound. 0.75 was adopted
-# | (Entry 33): the heuristic reaches its budgeted share in three quarters of decisions.
+# | Which quantile of the per-decision required weight becomes the bound. At 0.75 the
+# | heuristic reaches its budgeted share in three quarters of decisions.
 BOUND_QUANTILE = 0.75
 
 # | A feature swing at or below this is treated as "constant across candidates" -- the
@@ -99,8 +99,8 @@ BOUND_QUANTILE = 0.75
 # | quantile rather than producing a divide-by-almost-zero.
 SWING_EPSILON = 1e-12
 
-# | Decisions per episode, evenly spaced. 200 was enough for the Entry 33 table to be stable
-# | across episodes; the cost is linear in this number.
+# | Decisions per episode, evenly spaced. 200 keeps the calibration table stable across
+# | episodes; the cost is linear in this number.
 DEFAULT_STEPS_PER_EPISODE = 200
 DEFAULT_N_EPISODES = 12
 
@@ -126,7 +126,7 @@ def episode_decision_stats(
     rows the heuristics read; 3. per ``n_valid`` bucket, enumerate candidates, form U_beh and
     every heuristic feature, and reduce both to one row per decision.
 
-    :param choice: Loaded V4 choice model (the HLP network).
+    :param choice: Loaded choice model (the HLP network).
     :type choice: ChoiceModel
     :param s: Flat observations, shape ``(N, obs_dim)``.
     :type s: np.ndarray
@@ -334,7 +334,7 @@ def overrule_check(
     Puts every weight at its bound with all of them pulling the same way -- the worst case a
     fit could reach -- and expresses the result as a fraction of each decision's own U_beh
     spread. A fraction of 1.0 or more means the policy's preference can be overturned
-    outright, which is the AAAI failure this calibration exists to prevent.
+    outright, which is the failure this calibration exists to prevent.
 
     :param stats: Per-decision statistics from :func:`episode_decision_stats`.
     :type stats: dict[str, np.ndarray]
@@ -388,7 +388,7 @@ def scale_summary(stats: dict[str, np.ndarray]) -> dict[str, float]:
 
 def main() -> None:
     """
-    Measure the U_beh scale, derive the bounds, and check them against the AAAI failure.
+    Measure the U_beh scale, derive the bounds, and check they cannot overrule the policy.
 
     Stages: 1. load the checkpoint; 2. collect per-decision statistics over the
     sampled episodes; 3. report the scale; 4. derive and report the bounds; 5. run the overrule
@@ -411,7 +411,7 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     choice = ChoiceModel(args.hlp_checkpoint_dir, device=device)
-    # | Theta barely moves the answer (MEASURED, Entry 33: the within-decision spread shifts
+    # | Theta barely moves the answer (MEASURED: the within-decision spread shifts
     # | only 37.4 -> 42.2 across the whole box), so the trained range midpoints serve.
     theta = {c["name"]: 0.5 * (c["min"] + c["max"]) for c in choice.meta["hlp_param_config"]}
     print("=== heuristic weight bounds ===", flush=True)

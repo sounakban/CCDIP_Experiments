@@ -1,7 +1,8 @@
 """
-Gates on the between/within variance decomposition of the fitted parameters (implementation.md
-Entry 35 addendum 5): the components against a hand-computed case, the share being the ICC(1,1)
-ratio of those components, the route adjustment, and the refusal of an episode with no route. Each has a known-bad arm where one is meaningful.
+Gates on the between/within variance decomposition of the fitted parameters: the components
+against a hand-computed case, the share being the ICC(1,1) ratio of those components, the route
+adjustment, and the refusal of an episode with no route. Each has a known-bad arm where one is
+meaningful.
 """
 
 from __future__ import annotations

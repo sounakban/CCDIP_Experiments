@@ -1,9 +1,8 @@
 """
 Correctness gates for the lattice posterior summaries, on synthetic log-likelihoods.
 
-These run in milliseconds and need no checkpoint: the summaries are pure arithmetic over
-stored arrays, so they can be tested apart from the expensive likelihood. (Ported from the
-retired hlp_v3 alongside the module it covers; see version_history.md.)
+These need no checkpoint: the summaries are pure arithmetic over stored arrays, so they
+can be tested apart from the expensive likelihood.
 """
 
 from __future__ import annotations

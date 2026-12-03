@@ -1,17 +1,17 @@
 """
-The gates on fitting the heuristic weights (implementation.md Entry 34).
+The gates on fitting the heuristic weights.
 
-These need the checkpoint, which since 2026-09-22 travels with the package in
+These need the checkpoint, which travels with the package in
 ``human_modeling/inference/checkpoint/``, so they run in an ordinary checkout rather than
-only on the cluster. They are the checks the port itself could not be trusted without:
+only on the cluster. They are the checks the heuristic-weight fit cannot be trusted without:
 
-  1. NESTING -- a 4-vector must be bit-identical to the pre-heuristic code path, and an
-     8-vector with zero weights must equal the 4-vector. Without this, turning the feature on
-     would silently change every existing result.
+  1. NESTING -- a 4-vector means theta only, and an 8-vector with zero weights must equal
+     the 4-vector. Without this, turning the weights on could silently change every
+     theta-only result.
   2. EQUALITY -- the numpy and torch implementations must agree WITH the heuristics active.
-     The shipped gate only ever ran at w = 0, so a heuristic term added to one path and not
-     the other, or written differently in the two, would pass unnoticed while the fit
-     optimised something the posterior stage does not compute.
+     A gate run only at w = 0 would let a heuristic term added to one path and not the
+     other, or written differently in the two, pass unnoticed while the fit optimised
+     something the posterior stage does not compute.
   3. GRADIENT -- autograd's d logL / dw must match central differences. The step is swept
      rather than hardcoded: the policy forward runs in float32, so a too-small step measures
      rounding noise and reports a CORRECT gradient as broken (MEASURED: 1.5e-03 at h=1e-4
@@ -46,7 +46,7 @@ DATA_PATH = PROJECT_ROOT / "human_modeling/data/exp1_filtered.json"
 
 # | Short enough that the whole suite stays fast, long enough to cover several n_valid
 # | buckets (the heuristic term is applied per bucket, so one bucket would not exercise
-# | the indexing this port had to get right) AND to give the likelihood an interior peak:
+# | the indexing the torch path has to get right) AND to give the likelihood an interior peak:
 # | MEASURED on the first episode's 120-step prefix, a box corner beats every interior
 # | point the ascent reaches, so the stall detector's known-bad arm (a step that lands on
 # | a corner) improved the fit there; at 300 steps that arm stalls as the tests expect.
@@ -69,7 +69,7 @@ GRAD_ATOL, GRAD_RTOL = 1e-4, 1e-3
 
 # | How close the numpy and torch paths must be WITH the heuristics active. MEASURED 4.5e-10
 # | on this fixture; the bar is loose enough not to be flaky on another card and still three
-# | orders tighter than any difference a real porting mistake would produce.
+# | orders tighter than any difference a real path mismatch would produce.
 EQUALITY_BAR = 1e-6
 
 # | A weight only bites where its feature VARIES between candidate construals, which differs
@@ -214,7 +214,7 @@ class NumpyTorchEquality(unittest.TestCase):
         torch_value = _value(self.ctx, self.vec)
         numpy_value = log_likelihood(self.stack, self.inputs, self.vec)
         # | The policy math is float32 in both paths on differently shaped tensors, so this
-        # | is a closeness bar, not bit-identity -- the same bar the theta-only gate uses.
+        # | is a closeness bar, not bit-identity.
         self.assertLess(abs(torch_value - numpy_value), EQUALITY_BAR,
                         f"torch {torch_value} vs numpy {numpy_value}")
 
@@ -316,7 +316,7 @@ class BoundProjection(unittest.TestCase):
         self.assertTrue(np.all(best <= hi + 1e-9), f"{best} above {hi}")
 
     def test_the_eight_dimensional_lattice_is_refused(self):
-        # | 3 per axis over 8 coefficients is 6,561 numpy evaluations (~18 min per episode).
+        # | 3 per axis over 8 coefficients is 6,561 numpy evaluations per episode.
         lo, hi = self.stack.lo_hi_with_heuristics()
         self.assertGreater(3 ** len(lo), MAX_LATTICE_POINTS)
         with self.assertRaises(ValueError):
@@ -327,8 +327,8 @@ class BoundProjection(unittest.TestCase):
 class StallDetection(unittest.TestCase):
     """The ascent must SAY when it never moved, instead of returning its input as an estimate.
 
-    This is the check that makes the learning rate safe to trust on unseen data. lr = 0.02 was
-    chosen because it worked on three reference episodes (Entry 34), which is not evidence
+    This is the check that makes the learning rate safe to trust on unseen data. lr = 0.02 is
+    set from three reference episodes, which is not evidence
     about the 230 human ones — so the fit reports whether it actually got anywhere, and the
     scripts refuse to present a stalled fit as an estimate.
     """

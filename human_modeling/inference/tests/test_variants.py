@@ -1,5 +1,5 @@
 """
-Gates on the model variants (implementation.md Entry 35).
+Gates on the model variants.
 
 Two kinds. The checkpoint-FREE tests pin the mapping itself: which coefficients each variant
 frees, that embedding and extraction invert each other, that the torch embedding keeps the
@@ -68,7 +68,7 @@ class QuadraticCtx:
 
 class TestDefinitions(unittest.TestCase):
     def test_the_variants_have_the_agreed_free_counts(self):
-        # | [full-visibility] The fifth, C_full_visibility, was added 2026-11-10 (Entry 36).
+        # | [full-visibility] The fifth variant is C_full_visibility.
         counts = {v.name: v.n_free for v in VARIANTS.values()}
         self.assertEqual(counts, {"B_no_heuristics": 4, "A_full": 8,
                                   "A_no_mean_distance": 7, "C_no_cognitive_cost": 3,
@@ -88,7 +88,7 @@ class TestDefinitions(unittest.TestCase):
         # | Every start a variant uses is computed before it, and each NESTED_PAIRS' larger
         # | model really does contain the smaller: same or fewer pins, superset of free names.
         # | [full-visibility] The sanity-check variant is listed after the chain, so the four
-        # | chained positions are unchanged (Entry 36).
+        # | chained positions are unchanged.
         self.assertEqual(FIT_ORDER, ("C_no_cognitive_cost", "B_no_heuristics",
                                      "A_no_mean_distance", "A_full", "C_full_visibility"))
         for v in VARIANTS.values():
@@ -160,7 +160,7 @@ class TestBoundaryStart(unittest.TestCase):
         self.assertEqual(boundary_coefficients(
             b, self._info(b, "C_no_cognitive_cost", {"hlp_cognitive_cost_coef": True},
                           no_progress=False)), ())
-        # | Entry 34's stall: a heuristic weight started at 0, which its symmetric box never
+        # | The step-size stall: a heuristic weight started at 0, which its symmetric box never
         # | makes a bound, while an unrelated theta happens to sit on one.
         self.assertEqual(boundary_coefficients(
             a8, self._info(a8, "A_no_mean_distance", {"hlp_collision_penalty": True})), ())
@@ -168,7 +168,7 @@ class TestBoundaryStart(unittest.TestCase):
     def test_a_weights_zero_start_is_never_on_a_bound(self):
         # | The weight box is [-half, +half] (ModelStack.lo_hi_with_heuristics), so a start at
         # | 0 sits mid-box, far outside fit_mode's 1%-of-span "at a bound" margin, whenever
-        # | every half-width is positive. This is what keeps Entry 34's stall a stall.
+        # | every half-width is positive. This is what keeps the step-size stall a stall.
         for name, half in HEURISTIC_BOUNDS.items():
             self.assertGreater(half, 0.0, name)
 
@@ -337,7 +337,7 @@ class TestRowSchema(unittest.TestCase):
 
 
 class TestVariantSinkResume(unittest.TestCase):
-    """The two resume defects the independent review found (2026-09-23), pinned."""
+    """Resuming into an existing file: no second header, and a foreign header is refused."""
 
     def _row(self, variant: FitVariant, game: int) -> dict:
         est = {f"{n}_{t}": 0.5 for n in variant.free_theta_names for t in ("mean",) + POSTERIOR_TAGS}
@@ -429,7 +429,7 @@ class TestNestingOnTheRealLikelihood(unittest.TestCase):
 
     def test_two_start_b_is_never_below_c_and_records_the_winner(self):
         # | The chain's guarantee at the one link that had none: B started from the midpoint
-        # | AND from C's solution must end at least as high as C (Entry 35 addendum 2).
+        # | AND from C's solution must end at least as high as C.
         from human_modeling.inference.scripts.run_human_inference import fit_variant
         c = get_variant("C_no_cognitive_cost")
         b = get_variant("B_no_heuristics")

@@ -1,13 +1,11 @@
 """
-Two shared statistics, both reported with a percentile-bootstrap confidence interval per
-CLAUDE.md *Verification & Evidence* ("prioritize the confidence interval; add a p-value only
-where one is the traditional currency"), for the two different questions this package's scripts
-ask of paired (x, y) data:
+Two shared statistics, both reported with a percentile-bootstrap confidence interval (the
+interval comes first; a p-value is added only where one is the traditional currency), for the
+two different questions this package's scripts ask of paired (x, y) data:
 
     :func:`bootstrap_correlation` -- Pearson r (plus a p-value: a correlation IS one of those
         traditional-p-value contexts) for "is there a relationship between two independently-
-        varying quantities" (`plot_theta_vs_collisions.py`: a fitted coefficient vs. a
-        collision count).
+        varying quantities" (for example a fitted coefficient vs. a collision count).
     :func:`bootstrap_spearman` -- Spearman rank correlation (plus a p-value) for the same
         question when the relationship is monotonic but NOT linear, notably parameter recovery
         (`analyze_param_recovery.py`), where clamping at a trained bound bends an intact
@@ -21,8 +19,7 @@ WHY BOOTSTRAP RATHER THAN FISHER'S z (bootstrap_correlation specifically)
     large share of episodes, and collision counts are non-negative integers, not a normal
     variable. The percentile bootstrap (Efron 1979, "Bootstrap Methods: Another Look at the
     Jackknife," Annals of Statistics 7:1-26; Efron & Tibshirani 1993, "An Introduction to the
-    Bootstrap") makes no distributional assumption and reuses the exact resampling pattern
-    already used elsewhere in this package (`analyze_peak_vs_mean.py`'s `paired_table`).
+    Bootstrap") makes no distributional assumption.
 
 Sample reading: ``{"r": 0.278, "ci_lo": 0.152, "ci_hi": 0.398, "p": 0.012, "n": 230}``.
 """
@@ -32,7 +29,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.stats import spearmanr   # rank correlation for bootstrap_spearman
 
-N_BOOT = 5000   # matches analyze_peak_vs_mean.py's paired bootstrap
+N_BOOT = 5000   # bootstrap draws per interval
 
 
 def group_clusters(clusters: np.ndarray) -> list[np.ndarray]:
@@ -55,7 +52,8 @@ def bootstrap_indices(
     With `clusters` left as None this is the ordinary case: draw `n` row indices with
     replacement. Pass `clusters` when several rows share one underlying unit -- the parameter
     recovery study fits 6 episodes per synthetic agent and all 6 carry that agent's single true
-    theta, so the rows are not 144 independent observations but 24 clusters of 6. Resampling
+    theta, so the paper's 600 episode rows are not 600 independent observations but 100
+    clusters of 6. Resampling
     rows there would treat the repeats as new information and return an interval that is too
     narrow. The cluster bootstrap (Field & Welsh 2007, "Bootstrapping clustered data," JRSS-B
     69:369-390) instead draws whole clusters with replacement.
@@ -70,7 +68,7 @@ def bootstrap_indices(
     :param clusters: Cluster label per row, shape ``(n,)``, or the grouped form
         :func:`group_clusters` returns, or None for independent rows. Pass the grouped form
         inside a loop: grouping is O(n) per call and the draw itself is not, so regrouping on
-        every draw dominated the cost until it was hoisted out.
+        every draw would dominate the cost.
     :type clusters: np.ndarray | list[np.ndarray] | None
     :return: Row indices for this draw; length `n` when unclustered, and close to `n` (exactly
         `n` when clusters are equal-sized) when clustered.
@@ -142,14 +140,14 @@ def bootstrap_spearman(
     """Spearman rank correlation with a percentile bootstrap CI and a two-sided p-value.
 
     Prefer this over :func:`bootstrap_correlation` when the relationship is expected to be
-    MONOTONIC but not linear. The case it was added for is parameter recovery
+    MONOTONIC but not linear, as in parameter recovery
     (`analyze_param_recovery.py`): an estimate is clamped to the trained bound, so every truth
     beyond that bound maps to the same estimate. Clamping is monotone but strongly nonlinear —
     it depresses Pearson r while leaving the ordering intact, and the compression it causes is
     already reported separately as RMSE and bias, so a Pearson r there would count the same
     defect twice. Prefer :func:`bootstrap_correlation` when the question is how much of one
-    variable is LINEARLY predictable from the other, or for continuity with an r published
-    earlier. Both return the same keys apart from the statistic's own name.
+    variable is LINEARLY predictable from the other, or to compare with a published Pearson r.
+    Both return the same keys apart from the statistic's own name.
 
     Ranks are recomputed INSIDE each bootstrap draw rather than once over the full sample: a
     resample changes the ranking, so holding the original ranks fixed would build the interval

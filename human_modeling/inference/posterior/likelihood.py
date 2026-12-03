@@ -1,21 +1,21 @@
 """
 likelihood.py — the one expensive object, and the cheap arithmetic built on it.
 
-Everything in hlp_v3 reduces to a single quantity: the log-likelihood of one episode's
-observed actions at one parameter vector. It costs ~0.15 s. Everything else — the
-posterior — is arithmetic on stored copies of that number, and costs nothing by comparison.
+Everything here reduces to a single quantity: the log-likelihood of one episode's
+observed actions at one parameter vector. Everything else — the posterior — is arithmetic
+on stored copies of that number, and costs nothing by comparison.
 
-The split that makes this work, measured in hlp_v2 (implementation.md Entry 13):
+The split that makes this work:
 
-  parameter-FREE, built once per episode (~5 s)    observations, kernel, emission tables
-  parameter-DEPENDENT, per evaluation (~0.15 s)    the choice tables, and the forward walk
+  parameter-FREE, built once per episode    observations, kernel, emission tables
+  parameter-DEPENDENT, per evaluation       the choice tables, and the forward walk
 
-So a method needing thousands of evaluations pays the ~5 s once and 0.15 s per vector.
-The parameter-free term was ~40 s until Entry 30 made the observation encoder run once per
-(step, construal) instead of once per goal; MEASURED 39.4 s -> 5.0 s on the reference
-episode. Nothing about the SPLIT changed -- only what the cached side costs.
+So a method needing thousands of evaluations builds the parameter-free part once and pays
+only the parameter-dependent part per vector. The parameter-free build runs the observation
+encoder once per (step, construal) rather than once per goal: on the reference episode it
+encodes 17,131 inputs instead of 1,644,576 (MEASURED; see model/emission.py).
 
-Why there is no batching over parameter vectors: hlp_v2 Entry 15 measured it. Evaluating
+Why there is no batching over parameter vectors: it was measured and does not pay. Evaluating
 a population of vectors in one network call gained a factor of 1.04 at two vectors and
 ran out of memory at three on a 6 GB card, because only ~27% of an evaluation is the
 network — the rest is the forward walk on the processor. Sequential evaluation is
@@ -40,7 +40,7 @@ from human_modeling.inference.model.emission import LLPPolicyModel, build_emissi
 from human_modeling.inference.model.kernel import (EpisodeKernel, build_episode_kernel,
                                                 load_hlp_metadata)
 
-# | The two flag terms are pinned at 0 throughout hlp_v2 and hlp_v3: the checkpoint gives
+# | The two flag terms are pinned at 0 throughout: the checkpoint gives
 # | them min == max == 0, so they are not free parameters and never enter a posterior.
 PINNED_THETA = {"hlp_flag_miss_penalty": 0.0, "hlp_flag_collect_reward": 0.0}
 
@@ -88,7 +88,7 @@ class ModelStack:
 
         Theta's bounds come from the checkpoint, which trained inside them; the weights were
         never trained, so theirs are calibrated from the checkpoint's own behaviour and live
-        in :data:`HEURISTIC_BOUNDS` (implementation.md Entry 33). Both halves are handed to
+        in :data:`HEURISTIC_BOUNDS`. Both halves are handed to
         the estimator as one box so its projection covers the weights too.
 
         :return: ``(lo, hi)``, each ``(8,)``, in ``FIT_NAMES`` order.
@@ -145,7 +145,7 @@ class EpisodeInputs:
     :ivar full_visibility: True when the tables were built with every car slot visible, so
         each step has ONE construal column instead of one per attention pattern. Both
         likelihood paths read this flag, so the choice tables always match the emission
-        tables they are combined with (implementation.md Entry 36).
+        tables they are combined with.
     :vartype full_visibility: bool
     """
 
@@ -166,8 +166,8 @@ def prepare_episode(
     """
     Build everything for one episode that does not depend on the parameters.
 
-    This is the expensive step: ~5 s per episode since Entry 30 (~40 s before it). It is
-    paid once; every later evaluation reuses the result.
+    This is the expensive step, with the observation encoder run once per (step, construal).
+    It is paid once; every later evaluation reuses the result.
 
     :param stack: Loaded models and metadata.
     :type stack: ModelStack
@@ -216,8 +216,7 @@ def weight_dict(vec: np.ndarray) -> dict[str, float]:
     Turn a fitted vector into the heuristic weights the choice model expects.
 
     Prefer this over reading the tail of the vector by hand: it is the single place that
-    decides what a 4-vector means, and it means "every weight zero" — which is exactly the
-    behaviour this package had before the heuristics were fitted at all.
+    decides what a 4-vector means, and it means "every weight zero", the theta-only model.
 
     :param vec: Values in ``THETA_NAMES`` order, optionally followed by the weights in
         ``HEURISTIC_NAMES`` order.
@@ -241,14 +240,12 @@ def log_likelihood(stack: ModelStack, inputs: EpisodeInputs, vec: np.ndarray) ->
     Log-probability of one episode's observed actions at one coefficient vector.
 
     The expensive primitive. Marginalises over every possible subtask sequence — goals
-    and construals both — exactly as hlp_v2 does; that averaging is the intended model,
-    not an approximation (design plan, Revision 18).
+    and construals both; that averaging is the intended model, not an approximation.
 
     This is not only the reference implementation: it is what ``fit_gradient.fit_posterior``
     evaluates at every lattice point, so it produces the posterior summaries of every fit.
     It therefore has to understand the heuristic weights too — a torch-only port would leave
-    the gradient finding a mode the lattice then described with the heuristics switched off
-    (implementation.md Entry 34).
+    the gradient finding a mode the lattice then described with the heuristics switched off.
 
     :param stack: Loaded models and metadata.
     :type stack: ModelStack

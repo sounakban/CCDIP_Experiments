@@ -1,5 +1,5 @@
 """
-Checkpoint-free gates on the full-visibility sanity read-out (implementation.md Entry 36).
+Checkpoint-free gates on the full-visibility sanity read-out.
 
 Every statistic is checked on data whose answer is known, and each verdict outcome is
 produced on purpose so a read-out that always says the same thing cannot pass:
@@ -130,8 +130,8 @@ class TestDeltaBic(unittest.TestCase):
             episode_delta_bic(full, ref, [("s", 1)])
 
     def test_a_file_holding_another_model_is_refused(self):
-        # | Independent review, 2026-11-10: B's file passed as the stored C would otherwise be
-        # | read silently as a k = 4 reference.
+        # | B's file passed as the stored C would otherwise be read silently as a k = 4
+        # | reference.
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "fit.csv"

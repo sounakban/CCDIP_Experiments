@@ -1,5 +1,5 @@
 """
-Checkpoint-free properties of the V4 estimator's ascent and curvature box.
+Checkpoint-free properties of the gradient estimator's ascent and curvature box.
 
 WHAT A FAKE CONTEXT IS
     `fit_mode` and `hessian_diag` only ever call ``ctx.logL(theta)``. A quadratic

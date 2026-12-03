@@ -1,20 +1,18 @@
-"""VENDORED. Lineage: human_modeling/hlp_v2/estimation/validate.py -> hlp_v3 -> here (2026-09-14,
-implementation.md Entry 28). Both earlier packages are retired and deleted; their
-design logs are in human_modeling/version_history.md. This package imports from no
-other inference version and must not start.
+"""validate.py -- generative validation: simulate fitted parameters, regression plots.
 
-validate.py -- generative validation: simulate fitted parameters, regression plots.
+Roll out each episode's fitted (theta, w) on that
+episode's own recorded map, then compare five simulated behavioural metrics (``METRICS``:
+collisions, lane changes, median speed and two collision-specific shares) against the
+human's as a scatter plot (y = x reference on shared axes, annotated r and
+R2; the share of points above the line is printed, not drawn).
 
-Battery item 9 (implementation.md section 12): roll out each episode's fitted (theta, w) on that
-episode's own recorded map, then compare simulated vs human collision counts in the
-established format (scatter, y = x reference on shared axes, R2, share above the line).
-
-Self-containment note (see CONTEXT.md): :class:`FixedMapCarDrivingEnv` is COPIED from
-``human_modeling/inference_aaai/utils/map_injection.py`` and the rollout loop is COPIED (adapted)
-from ``human_modeling/inference_aaai/scripts/simulate_fitted_participants.py::rollout_episode``.
-The adaptation: decisions come from hlp_v2's OWN choice model (the subtask sampled from
-its heuristic-reweighted choice table) -- the rollout is thereby consistent with the fitted
-likelihood, replacing v1's ``heuristic_act``. Identity-based mid-block mask remapping is preserved verbatim.
+Self-containment note (see CONTEXT.md): the package imports nothing else from
+``human_modeling`` and must not start, so :class:`FixedMapCarDrivingEnv` and the rollout loop
+are defined here, not imported. The rollout's decisions come from the package's own choice
+model (the subtask sampled from its heuristic-reweighted choice table), so the rollout is
+consistent with the fitted likelihood; within a block, the construal mask is remapped by
+object identity whenever the set of observed objects changes, so it keeps pointing at the
+same cars.
 
 Run:  uv run python -m human_modeling.inference.estimation.validate
         --hlp-checkpoint-dir <dir> --fit-csv <fit_variant_A_full.csv>
@@ -41,8 +39,8 @@ from drive_env.core.config import TILE_SIZE_M
 from drive_env.core.mdp import CarMDP
 from drive_env.core.utils import get_obs_window, initialize_world
 from drive_env.interface_gym import CarDrivingEnv
-from modules.base_models.SSP.hlp_core import apply_car_mask, hlp_extract_car_rows
-from modules.base_models.SP.hrl_llp_core import llp_augment_obs, llp_compute_reward_and_flags
+from modules.hierarchical_model.SSP.hlp_core import apply_car_mask, hlp_extract_car_rows
+from modules.hierarchical_model.SP.hrl_llp_core import llp_augment_obs, llp_compute_reward_and_flags
 
 from ..inputs import load_episode_maps, load_pilot_episodes
 from ..model.kernel import OBS_FEATURES, OBS_SIZE, build_episode_kernel, load_hlp_metadata
@@ -164,7 +162,7 @@ def behaviour_metrics(frames: list[dict[str, Any]]) -> dict[str, float]:
 
     :param frames: Telemetry-format frames (human telemetry or :class:`RecordingEnv` output).
     :type frames: list[dict[str, Any]]
-    :return: ``{"lane_changes_per_1k", "median_speed"}``; empty if there are too few frames.
+    :return: ``{"lane_changes_per_1k", "median_speed"}``; both NaN if there are fewer than 20 frames.
     :rtype: dict[str, float]
     """
     if len(frames) < 20:
@@ -179,7 +177,7 @@ def behaviour_metrics(frames: list[dict[str, Any]]) -> dict[str, float]:
 def _decide(obs: np.ndarray, choice: ChoiceModel, meta: dict[str, Any],
             theta: dict[str, float], w: dict[str, float],
             rng: np.random.Generator) -> dict[str, Any]:
-    """One subtask decision from hlp_v2's own choice model.
+    """One subtask decision from the package's own choice model.
 
     SAMPLES the subtask jointly from ρ_t, the same normalized distribution over ``Τ_t``
     that the likelihood marginalizes over, so the rollout exercises the fitted distribution
@@ -379,15 +377,14 @@ def _variance_explained_r2_ci(
     human: np.ndarray, simulated: np.ndarray, n_boot: int = 5000, seed: int = 0,
 ) -> tuple[float, float, float]:
     """Variance-explained R2 of the RAW simulated value against the human's own value, with a
-    percentile bootstrap 95% CI. [r2-fix]
+    percentile bootstrap 95% CI.
 
     ``R2 = 1 - SS_res/SS_tot`` measured directly against `simulated` (Nash & Sutcliffe 1970,
     "River Flow Forecasting Through Conceptual Models Part I," Journal of Hydrology 10:282-290)
     -- NOT the squared Pearson correlation, and not a recalibrated-regression R2 either: fitting
     an optimal slope/intercept first and then measuring THAT line's residuals against ITS OWN
     variance is mathematically identical to squared correlation (an OLS identity), so it is
-    blind to exactly the systematic bias `bias` (computed by the caller) is meant to report. See
-    hlp_v4 CLAUDE.md *Verification & Evidence*, "R2 is not one formula."
+    blind to exactly the systematic bias `bias` (computed by the caller) is meant to report.
 
     Why a raw, uncalibrated R2 is the right choice for a model of human driving specifically,
     not just a borrowed forecasting convention: Roberts & Pashler (2000, "How Persuasive Is a
@@ -431,9 +428,8 @@ def _variance_explained_r2_ci(
     return r2, ci_lo, ci_hi
 
 
-# | Every text element at 1.7x matplotlib's 10 pt default (user, 2026-09-24; the model-comparison
-# | figures use 2.2x): these figures are read in documents and slides, where the default text
-# | was too small.
+# | Every text element at 1.7x matplotlib's 10 pt default: these figures are read in documents
+# | and slides, where the default text is too small.
 _FONT_SCALE = 1.7
 _LABEL_WIDTH = 34               # characters per axis-label line at that size
 
@@ -441,18 +437,18 @@ _LABEL_WIDTH = 34               # characters per axis-label line at that size
 def collision_regression_plot(
     human: np.ndarray, simulated: np.ndarray, out_path: Path, label: str = "collisions",
 ) -> dict[str, float]:
-    """Human-vs-simulated scatter for one behavioural metric, in the established format.
+    """Human-vs-simulated scatter for one behavioural metric.
 
     Shared equal-aspect axes, a ``y = x`` reference as a dashed gray line (bias is visible
     only against the identity line — least-squares residuals are symmetric around the fit by
-    construction), a linear trend line in red (visual aid only, per [r2-fix]: it is NOT the
+    construction), a linear trend line in red (visual aid only: it is NOT the
     source of the reported R2), no legend, and two numbers annotated in the bottom-right corner.
 
-    The two numbers answer different questions, so both are shown and each is named (user,
-    2026-09-24). The Pearson correlation ``r`` asks whether the simulated values RANK like the
+    The two numbers answer different questions, so both are shown and each is
+    named. The Pearson correlation ``r`` asks whether the simulated values RANK like the
     human ones, blind to any offset or scale; the variance-explained R2 asks how close they are
     to the human values themselves, so a model that ranks people well but is shifted scores a
-    high r and a negative R2 (Entry 35 addendum 3: A_full per person, r = 0.64, R2 = -3.60).
+    high r and a negative R2 (measured for A_full per person: r = 0.64, R2 = -3.60).
     The bootstrap interval and the share of points above ``y = x`` are still computed and
     returned in ``stats`` — neither is derivable from the two — but not drawn.
 
@@ -493,12 +489,11 @@ def collision_regression_plot(
         # | At this size a long metric name outgrows the axis, so labels wrap onto more lines.
         ax.set_xlabel(textwrap.fill(f"Human {label}", _LABEL_WIDTH))
         ax.set_ylabel(textwrap.fill(f"Simulated {label}", _LABEL_WIDTH))
-        # | No legend (user, 2026-09-24: it covered points): the dashed gray line is y = x and
-        # | the red one the trend, which the caption states. The numbers stay INSIDE the axes,
-        # | bottom right (user, same day); they were 18 pt (double the old 9) before the 1.7x.
-        # | On a dense plot the text lands on points, so it sits in a box drawn above them
-        # | (user, same day). The box is 85% opaque white: the numbers read cleanly and the
-        # | points under it still show faintly, so none is hidden outright.
+        # | No legend, since it would cover points: the dashed gray line is y = x and the red
+        # | one the trend, which the caption states. The numbers sit INSIDE the axes, bottom
+        # | right, at 18 pt times the font scale. On a dense plot the text lands on points, so
+        # | it sits in a box drawn above them. The box is 85% opaque white: the numbers read
+        # | cleanly and the points under it still show faintly, so none is hidden outright.
         ax.text(0.95, 0.05, f"r = {stats['r']:.2f}\nR² = {stats['r2']:.2f}",
                 transform=ax.transAxes, ha="right", va="bottom", fontsize=18 * _FONT_SCALE,
                 zorder=5, bbox={"boxstyle": "round,pad=0.3", "facecolor": "white",
@@ -513,15 +508,13 @@ def collision_regression_plot(
 # CLI: resumable, optionally parallel, validation of a fit file
 # ===========================================================================
 #
-# [validate-parallel] (implementation.md Entry 35 addendum 2). Two changes to the loop that
-# preceded them, neither touching a rollout: every episode's row is APPENDED to the CSV as it
-# finishes and skipped on a re-run (a walltime kill used to lose all 230), and the episodes can
-# be spread over CPU worker processes. Rollouts are independent, the simulator steps on the
-# CPU one episode at a time whatever device the networks sit on, and Entry 32 MEASURED 8 CPU
-# workers at 6.8 s per rollout per worker against 11 s on the development GPU serially -- and
-# reproduced the GPU rollouts to the printed digit. The seed of rollout r of the fit file's
-# i-th row is `seed + 1000*i + r` exactly as before, so the output is comparable with every
-# earlier validation CSV whatever the worker count or the resume history.
+# [validate-parallel] Every episode's row is APPENDED to the CSV as it finishes and skipped on
+# a re-run, so a walltime kill loses only the episodes in progress, and the episodes can be
+# spread over CPU worker processes. Rollouts are independent, the simulator steps on the CPU
+# one episode at a time whatever device the networks sit on, so a GPU does not speed up a
+# rollout while N CPU workers run N at once; the CPU rollouts reproduce the GPU rollouts to
+# the printed digit (MEASURED). The seed of rollout r of the fit file's i-th row is
+# `seed + 1000*i + r`, so the output does not depend on the worker count or on resuming.
 
 _WORKER: dict[str, Any] = {}      # per-process models, filled by _init_worker
 
@@ -587,7 +580,7 @@ def fit_row_parameters(row: dict[str, str]) -> tuple[dict[str, float], dict[str,
     :rtype: tuple[dict[str, float], dict[str, float]]
     """
     theta = {n: float(row[n]) for n in THETA_NAMES if n in row and row[n] != ""}
-    # | [variants] run_human_inference.py writes the weights as `w_<name>` (Entry 35); a
+    # | [variants] run_human_inference.py writes the weights as `w_<name>`; a
     # | blank cell is a weight the variant pins or does not have.
     w: dict[str, float] = {}
     for n in HEURISTIC_NAMES:
@@ -616,7 +609,7 @@ METRICS = (("collisions", "human_collisions", "collisions"),
            ("lane_changes", "human_lane_changes_per_1k", "lane_changes_per_1k"),
            ("median_speed", "human_median_speed", "median_speed"),
            # | [evasive-plots] Both depend on where OTHER CARS are, which is the channel
-           # | Entry 32 measured as the one that tracks a person; the three above are
+           # | that was measured to track a person; the three above are
            # | either the headline count or, for two of them, measured nulls.
            ("evasive_lane_change_share", "human_evasive_lane_change_share",
             "evasive_lane_change_share"),
@@ -687,7 +680,7 @@ def main() -> None:
                             if str(st.get("info", {}).get("event", "")).startswith("crash:"))
         # | [evasive-plots] the two collision-specific shares, from the same definition the
         # | marker read-out uses. They need the telemetry's own step numbers, which
-        # | HumanEpisode carries since implementation.md Entry 32.
+        # | HumanEpisode carries.
         human_beh[k_] = {**behaviour_metrics(ep.steps),
                          **evasion_markers(ep.steps, ep.step_indices)}
 

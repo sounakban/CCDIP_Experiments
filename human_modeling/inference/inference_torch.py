@@ -1,7 +1,7 @@
 """
 inference_torch.py -- the forward recursion as torch, matching the numpy version exactly.
 
-Why this exists (Design Log Entry 13): the numpy recursion is ~36% of a likelihood
+Why this exists: the numpy recursion is ~36% of a likelihood
 evaluation and its cost is per-step dispatch overhead, not arithmetic. A torch port
 removes that overhead (on CPU via compilation, on GPU via batching), runs on either
 device unchanged, and -- because the recursion is a smooth function of the choice

@@ -1,13 +1,12 @@
 """
-The per-participant BIC tests the paper reports for the model comparison (implementation.md
-Entry 35 addendum 4).
+The per-participant BIC tests the paper reports for the model comparison.
 
 WHY THIS EXISTS BESIDE plot_model_comparison.py
     `plot_model_comparison.py` reports the PER-EPISODE paired BIC difference, with an interval
-    that resamples participants. The paper tests at the PARTICIPANT level instead, as the AAAI
-    paper did: each participant's per-episode differences are averaged first, and those
-    averages are tested against zero. The two means differ slightly because participants played
-    4-6 episodes each, so the numbers quoted in the paper come from this script.
+    that resamples participants. The paper tests at the PARTICIPANT level instead: each
+    participant's per-episode differences are averaged first, and those averages are tested
+    against zero. The two means differ slightly because participants played 4-6 episodes
+    each, so the numbers quoted in the paper come from this script.
 
 WHAT IT COMPUTES, for every pair of reported variants (smaller, larger, in FIT_ORDER)
     1. Per participant, the mean over their episodes of BIC(smaller) - BIC(larger). Positive
@@ -117,7 +116,7 @@ def run_tests(results_dir: Path, variants: list[str], seed: int = 0) -> list[dic
     """
     # | [full-visibility] Every pair here is read as (smaller, larger) of the nested chain; the
     # | full-visibility model is in no chain, so it would be mislabelled. Its own read-out is
-    # | scripts/full_visibility_sanity.py (Entry 36).
+    # | scripts/full_visibility_sanity.py.
     outside = [v for v in variants if v not in ATTENTION_CHOOSING_VARIANTS]
     if outside:
         raise ValueError(f"{outside} are not in the nested chain; use "
@@ -136,7 +135,7 @@ def run_tests(results_dir: Path, variants: list[str], seed: int = 0) -> list[dic
 
 def format_rows(rows: list[dict[str, Any]]) -> str:
     """
-    The rows as plain ASCII text (Rule 12), one line per pair.
+    The rows as plain ASCII text, one line per pair.
 
     :param rows: :func:`run_tests`'s output.
     :type rows: list[dict[str, Any]]

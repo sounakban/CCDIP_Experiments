@@ -1,8 +1,8 @@
 """
-Checkpoint-free suite for `scripts/run_synthetic_recovery.py` (implementation.md Entry 31).
+Checkpoint-free suite for `scripts/run_synthetic_recovery.py`.
 
-Nothing here loads a model or simulates: the parts that need a GPU are exercised by the
-local smoke the sbatch runs before it scales up. What IS covered is everything that decides
+Nothing here loads a model or simulates, so the parts that need a model are not covered
+here (the README's laptop quick start runs them at 2 agents x 2 maps). What IS covered is everything that decides
 whether the study is reproducible and whether its output can be read -- seeding, the truth
 draw, aggregation, and the hand-off into `analyze_param_recovery.py`'s input schema. A silent
 defect in any of those wastes a cluster window, which is exactly the case for testing them
@@ -59,8 +59,8 @@ def test_agent_truth_is_reproducible_per_agent():
 def test_agent_truths_lie_in_range_and_spread_across_it():
     """Every draw is inside its bound, and 200 draws cover the range rather than clustering.
 
-    The coverage half is the point of Entry 31's design -- the study it replaces drew truths
-    bimodally, which made its correlations measure a two-group separation.
+    The coverage half is the point of the synthetic-recovery study's design: truths drawn
+    bimodally would make its correlations measure a two-group separation.
     """
     draws = np.array([agent_truth(STUDY_SEED, i, LO, HI) for i in range(200)])   # (200, 4)
     assert np.all(draws >= LO) and np.all(draws <= HI)

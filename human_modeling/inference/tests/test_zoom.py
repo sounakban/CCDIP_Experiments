@@ -1,12 +1,11 @@
 """
-The zoomed lattice's summary, and the specific way it was previously wrong.
+The zoomed lattice's summary: edge mass is measured against the TRAINED range.
 
-Every check here targets a defect that a review found in the first version of this code.
-They are written so that the ORIGINAL broken behaviour fails them, because a test that
-passes against both the bug and the fix proves nothing:
+Each check is written so that the wrong behaviour fails it, because a test that passes
+against both the wrong and the right behaviour proves nothing:
 
-  edge mass     was measured against the lattice's own ends, so a posterior sitting dead
-                centre of the allowed range on a zoomed lattice read as fully railed.
+  edge mass     measured against the lattice's own ends, a posterior sitting dead centre of
+                the allowed range on a zoomed lattice would read as fully railed.
 
 No checkpoint and no GPU.
 """
@@ -41,8 +40,8 @@ class TestEdgeMassMeaning:
     """Edge mass must mean 'against a TRAINED bound', never 'against this lattice'."""
 
     def test_centred_posterior_on_a_zoom_is_NOT_railed(self):
-        """The old behaviour reported 1.00 here, because the belief filled its own small
-        box. Nothing about that says the coefficient is against a bound."""
+        """Measured against the lattice's own ends this reads 1.00, because the belief fills
+        its own small box. Nothing about that says the coefficient is against a bound."""
         centre = np.array([2.0, 0.075, 1.0, 0.15])          # dead centre of every range
         zoom = build_zoom_grid(LO, HI, centre, 0.02 * (HI - LO), n_per_axis=8)
         s = summarize(zoom, _sharp(zoom, centre, 0.005 * (HI - LO)), bounds=(LO, HI))
@@ -60,7 +59,7 @@ class TestEdgeMassMeaning:
 
     def test_is_comparable_across_resolutions(self):
         """Being a fraction of the TRAINED range, it must not drift with lattice size --
-        the old version halved every time the resolution doubled."""
+        a lattice-relative edge mass halves every time the resolution doubles."""
         seen = []
         for n in (8, 16, 32):
             grid = build_grid(LO, HI, n_per_axis=n)

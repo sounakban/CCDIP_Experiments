@@ -9,8 +9,8 @@
 #        cd <the clone>
 #        git pull
 #   2. Check the three inputs exist. The checkpoint and the stored no-cognitive-cost fit
-#      arrive with the pull; the human data is NOT in git (untracked), so it must have been
-#      copied into this clone once:
+#      arrive with the pull; the human data JSON is gitignored, so it must have been unzipped
+#      once from the tracked human_modeling/data/exp1_filtered.zip (NYU_HPC.md, First-time setup):
 #        ls human_modeling/inference/checkpoint/hlp_metadata.json \
 #           human_modeling/inference/results/model_comparison/fit/fit_variant_C_no_cognitive_cost.csv \
 #           human_modeling/data/exp1_filtered.json
@@ -29,9 +29,11 @@
 #          delta_bic_full_visibility_episodes.csv, refit_check_C_no_cognitive_cost.csv
 #          fit_variant_{C_no_cognitive_cost,C_full_visibility}.csv, human_inference_log.txt
 #          commit.txt                         the commit the job ran, and any local changes
-#   7. Copy that folder into the LOCAL repo as
+#   7. Copy the files listed for sanity_full_visibility/ under "Results" in
+#      human_modeling/inference/CONTEXT.md from that folder into the LOCAL repo's
 #        human_modeling/inference/results/model_comparison/sanity_full_visibility/
-#      and commit it there. Never commit it from the server clone. Do not run `git clean -x`
+#      and commit them there (the job writes more than the repository keeps). Never commit
+#      them from the server clone. Do not run `git clean -x`
 #      or `-X` in the server clone before copying: it deletes ignored files, these included.
 #
 # WHY THE RESULTS ARE WRITTEN UNDER temp/
@@ -39,15 +41,14 @@
 #   clone would sit untracked; once the same files are committed from the local repo, the
 #   server's next `git pull` or `git checkout` refuses ("untracked working tree files would be
 #   overwritten"). temp/ is ignored (.gitignore), so the clone stays clean and pulls never
-#   conflict (user, 2026-11-11). The job only READS from the tracked tree: the code, the
-#   checkpoint, the data and the stored fit.
+#   conflict. The job only READS from the clone: the code, the checkpoint,
+#   the unzipped human data and the stored fit.
 # ============================================================================
 
 # ============================================================================
 # inference -- FULL-VISIBILITY SANITY CHECK on all 230 human episodes
-#                 (inference implementation.md Entry 36)
 # ----------------------------------------------------------------------------
-# THE QUESTION (user, 2026-11-10)
+# THE QUESTION
 #   Does forcing every car visible change the fit of the no-cognitive-cost model? Two models
 #   are fitted to every human episode in ONE process, so they share code, device and run:
 #     C_no_cognitive_cost  the reported model, refitted here: 3 free coefficients, cognitive
@@ -57,23 +58,20 @@
 #   Read-out (scripts/full_visibility_sanity.py): per-episode delta BIC = BIC(full) - BIC(C),
 #   its mean, SD, SE (naive and participant-bootstrap) and 95% participant-bootstrap
 #   interval, and an equivalence verdict at +-10 BIC per episode -- against the refit, and
-#   again against the stored October fit. Plus the refit check: the refitted C against the
+#   again against the stored fit (STORED_FIT). Plus the refit check: the refitted C against the
 #   stored C, episode by episode.
 #
 # WHAT IT DOES NOT ANSWER
 #   Whether the two models DRIVE alike (no rollouts / validate stage). Parameter recovery.
 #   Anything about the heuristic models. It is a sanity check, not a paper finding.
 #
-# COSTS (projected, not measured on the cluster)
-#   C took 19-30 s per human episode on an A100 and 8-22 s on an L40S in the October run;
-#   preparation 1-9 s. The full-visibility model measured ~5x cheaper per likelihood-and-
-#   gradient evaluation than C on a local CPU (0.99 s vs 5.1 s on a 1,046-step episode), its
-#   whole fit 3-6x faster (45-52 s vs 158-319 s on two episodes), its preparation 1.4 s vs
-#   5.2 s. So ~30-55 s per episode -> 230 episodes ~2-3.5 h, plus the test suite and the
-#   slot-order audit before the fit. TIME below allows for a slower GPU.
+# COSTS
+#   Two fits (C_no_cognitive_cost and C_full_visibility) on each of the 230 human episodes,
+#   after the test suite and the slot-order audit. --time below is sized for an A100 or an
+#   L40S, with headroom for a slower GPU; run time depends on the GPU SLURM assigns.
 # ============================================================================
 
-#SBATCH --job-name=v4_fullvis
+#SBATCH --job-name=inference_fullvis
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64GB
@@ -84,7 +82,7 @@
 # | clone's root -- so the log lands in slurm_output/ beside the clone.
 #SBATCH --output=../slurm_output/inference_fullvis_%j.out
 
-# --- Where things are: FOUND, never written in (user, 2026-11-11) ------------------------
+# --- Where things are: FOUND, never written in ------------------------------------------
 # | [no-hardcoded-paths] The clone is the directory sbatch was run from (SLURM_SUBMIT_DIR);
 # | the project folder holding the overlay and slurm_output/ is its parent. The check below
 # | stops a job submitted from anywhere else, before anything runs.
@@ -104,10 +102,10 @@ VARIANTS="C_no_cognitive_cost C_full_visibility"
 cd "${PROJECT_DIR}"
 echo "=== inference full-visibility sanity check | job ${SLURM_JOB_ID} | $(date) | $(hostname) ==="
 for f in "${CHECKPOINT_DIR}/hlp_metadata.json" "${STORED_FIT}" "human_modeling/data/exp1_filtered.json"; do
-  [ -f "${REPO_DIR}/${f}" ] || { echo "ERROR: missing ${REPO_DIR}/${f}"; exit 1; }
+  [ -f "${REPO_DIR}/${f}" ] || { echo "ERROR: missing ${REPO_DIR}/${f} (if it is the human data JSON: unzip human_modeling/data/exp1_filtered.zip once in the clone (README, Installation; NYU_HPC.md, First-time setup))"; exit 1; }
 done
 
-# | Provenance: the output no longer sits beside the code that made it, so record the commit
+# | Provenance: the output is copied away from the code that made it, so record the commit
 # | and any uncommitted changes in the clone. Appended, so a resumed run keeps every entry.
 # | (This runs before the container, in PROJECT_DIR, hence the REPO_DIR prefix.)
 mkdir -p "${REPO_DIR}/${OUT_DIR}"
@@ -126,20 +124,11 @@ source /ext3/env.sh
 conda activate puffer_env
 cd ${REPO_DIR}
 
-# | loguru and statsmodels are not in puffer_env; the model-comparison job installed them to
-# | ~/.local. This job does not install anything: it stops and says so if they are missing.
-python -c "import loguru, statsmodels" || { echo "ERROR: loguru/statsmodels missing from ~/.local"; exit 1; }
+# | loguru and statsmodels are project dependencies (pyproject.toml), so the editable install
+# | of NYU_HPC.md puts them in puffer_env. This job does not install anything: it stops and
+# | says so if they are missing.
+python -c "import loguru, statsmodels" || { echo "ERROR: loguru/statsmodels missing (install the project into puffer_env, see NYU_HPC.md)"; exit 1; }
 python -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
-
-# | Keeps GPU utilization above the cluster's minimum while the fit is CPU-bound in places.
-export HB_N="\${HB_N:-10240}"; export HB_TARGET="\${HB_TARGET:-75}"
-nice -n 19 python extras/server_instructions/gpu_heartbeat.py &
-HEARTBEAT_PID=\$!
-# | [heartbeat-trap] Stop the heartbeat however this script ends. With set -e, a failing step
-# | exits at once, and a heartbeat still running then holds the container open until it is
-# | killed on a timeout (job 22755397's "Terminating squashfuse_ll after timeout"). The TERM/INT
-# | trap turns a signal (walltime, scancel, timeout) into an exit, so the EXIT trap runs too.
-trap 'kill \$HEARTBEAT_PID 2>/dev/null || true' EXIT; trap 'exit 143' TERM INT
 
 # | 1. Checks on THIS GPU: the package suite (it includes the full-visibility gates, which
 # | compare the torch and numpy likelihoods on a real episode) and the slot-order audit.

@@ -1,22 +1,18 @@
-"""VENDORED. Lineage: human_modeling/hlp_v2/model/kernel.py -> hlp_v3 -> here (2026-09-14,
-implementation.md Entry 28). Both earlier packages are retired and deleted; their
-design logs are in human_modeling/version_history.md. This package imports from no
-other inference version and must not start.
+"""kernel.py — Τ_t, E_t, R_t: subtask candidate sets, terminations, re-labelings.
 
-kernel.py — Τ_t, E_t, R_t: subtask candidate sets, terminations, re-labelings.
+The package imports nothing else from ``human_modeling`` and must not start.
 
-The transition structure of the hlp_v2 HMM (implementation.md §2/§3): everything here is
+The transition structure of the HMM: everything here is
 θ-free and computed ONCE per episode from the data alone, then reused across every
 optimizer evaluation.
 
 - Goal axis: a subtask's dot is an absolute point frozen at entry; in step-relative
   labels this appears as a UNIFORM bin shift per trajectory step (the bin grid is
-  uniform), plus a per-(lane, bin) termination flag from reach/miss geometry (§4a/§4b).
+  uniform), plus a per-(lane, bin) termination flag from reach/miss geometry.
 - Construal axis: attention bits follow physical cars via a position-matching identity
-  tracker; the re-labeling is a per-step lookup table over all 2^K slot-masks
-  (implementation.md §1, 32.5% drift measurement).
-
-Terminology and symbols match implementation.md's notation table.
+  tracker; the re-labeling is a per-step lookup table over all 2^K slot-masks. Without
+  the tracker, 32.5% of attention bits end up on a different physical car than the one
+  selected (measured on 5 human episodes).
 """
 
 from __future__ import annotations
@@ -29,7 +25,7 @@ from typing import Any, Union
 import numpy as np
 import torch
 
-from modules.base_models.SSP.hlp_core import hlp_extract_car_rows
+from modules.hierarchical_model.SSP.hlp_core import hlp_extract_car_rows
 from drive_env.core.mdp import CarMDP
 
 OBS_SIZE = CarMDP.OBS_SIZE            # rows per observation (ego + tiles + objects)
@@ -54,10 +50,10 @@ def load_hlp_metadata(checkpoint_dir: Union[str, Path]) -> dict[str, Any]:
 
 @dataclass
 class EpisodeKernel:
-    """Per-episode, θ-free transition structure of the hlp_v2 HMM.
+    """Per-episode, θ-free transition structure of the HMM.
 
     Goal labels are flat indices ``g = lane * NB + bin`` (bin = forward-offset index);
-    construal labels are K-bit integers with the v1 convention that INVALID slots carry
+    construal labels are K-bit integers with the convention that INVALID slots carry
     bit 1 (they are forced visible downstream by ``apply_car_mask``).
 
     :ivar N: Number of trajectory steps.
@@ -172,8 +168,7 @@ def _track_car_ids(
 
     A car at step t+1 inherits the identity of the same-kind car at step t whose
     absolute position is nearest, within :data:`ID_MATCH_GATE_M`; otherwise it gets a
-    fresh identity. (The validated tracker behind implementation.md §1's 32.5%
-    measurement.)
+    fresh identity. (The tracker validated by the 32.5% measurement in the module docstring.)
 
     :param s3: Observations reshaped ``(N, OBS_SIZE, OBS_FEATURES)``.
     :type s3: np.ndarray
@@ -282,7 +277,7 @@ def _goal_terminations(
     A (lane, bin) subtask at step t has its dot at ``(lane_x, y_t − dy_bin)``. It ends
     during the move t → t+1 if the interpolated ego path comes within ``goal_radius_m``
     of the dot (reach), the ego passes the dot's row (miss), or the dot's new offset
-    falls below the representable grid (label-range exit, implementation.md §4a).
+    falls below the representable grid (label-range exit).
 
     :param x: Ego x, ``(N,)``.
     :type x: np.ndarray
@@ -329,7 +324,7 @@ def _goal_terminations(
     # of the representable grid — those subtasks terminate rather than re-label off-grid
     range_exit = (dy_after < dy_min) | (dy_after > dy_max)
     # protect the shift map on BOTH sides: any bin whose re-label target falls off the
-    # grid ends (reviewer finding 1: one-sided check crashed 16% of exp1 episodes)
+    # grid ends (MEASURED: a one-sided check crashes on 16% of exp1 episodes)
     bins = np.arange(NB)[None, None, :]
     tgt_bins = bins - shift[:, None, None]
     off_grid = (tgt_bins < 0) | (tgt_bins >= NB)
@@ -354,7 +349,7 @@ def build_episode_kernel(
     :param device: Device for the slot extraction. MUST match the device the choice
         model (HLP query) runs on: ``torch.topk(..., sorted=False)``'s slot ORDER is
         device-dependent, and a CPU kernel paired with a CUDA choice model silently
-        misaligns the construal axis between ρ and b (reviewer finding 2).
+        misaligns the construal axis between ρ and b.
     :type device: str | torch.device
     :return: Fully populated :class:`EpisodeKernel`.
     :rtype: EpisodeKernel

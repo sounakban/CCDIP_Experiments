@@ -14,15 +14,13 @@ WHY SPEARMAN IS THE HEADLINE CORRELATION HERE
     same estimate at the edge. Clamping is monotone but strongly nonlinear: it depresses a
     Pearson r while leaving the ordering intact. Since the compression it causes is already
     reported by RMSE and bias, a Pearson headline would count the same defect twice. Pearson
-    is still computed and written to the CSV, because the earlier recovery study's
-    `param_r2.csv` tables (not kept in this repository) published a squared Pearson (verified:
-    40 of 40 stored rows reproduce as r**2, 0 of 40 as variance-explained R2), and dropping it
-    would break continuity with that record. See implementation.md Entry 29.
+    is also computed and written to the CSV, so the table can be compared with recovery
+    results reported as a squared Pearson r.
 
 WHAT THE CEILING COLUMN MEANS
     A correlation near zero has two explanations -- no signal, or an estimate too noisy for
-    any relationship to show -- and only a ceiling separates them (CLAUDE.md
-    *Quantitative Reporting*, "every R2 is reported with its CEILING"). Each synthetic person
+    any relationship to show -- and only a ceiling separates them, so every correlation here
+    is reported with its ceiling (the `correlation_ceiling` column). Each synthetic person
     is fitted on several episodes that share ONE true theta, so the estimate's own reliability
     is measurable: split those episodes in half, correlate the two half-means across people,
     average over every balanced split, then Spearman-Brown (1910) to the length actually used.
@@ -97,7 +95,7 @@ def coefficients_in(rows: list[dict[str, str]]) -> tuple[str, ...]:
     """Which coefficients a recovery CSV carries, in `FIT_NAMES` order.
 
     A theta-only study (the shipped 4-coefficient fit) has `true_`/`fit_` columns for the four
-    theta; a study on a heuristic variant (Entry 35) adds the fitted weights. Reading the set
+    theta; a study on a heuristic variant adds the fitted weights. Reading the set
     off the file, rather than assuming four, is what lets one read-out serve both.
 
     :param rows: All rows of the recovery CSV.
@@ -122,7 +120,7 @@ def coefficient_ranges(checkpoint_dir: Path, names: tuple[str, ...] = THETA_NAME
     Every accuracy number is therefore reported a second time as a fraction of this width.
     Theta widths come from the checkpoint's own metadata; a heuristic weight was never
     trained, so its width is ``2 * HEURISTIC_BOUNDS[name]`` -- the box the fit searches and
-    the truths are drawn from (implementation.md Entries 33 and 35).
+    the truths are drawn from.
 
     :param checkpoint_dir: Directory holding `hlp_metadata.json`.
     :type checkpoint_dir: Path
@@ -142,22 +140,10 @@ def coefficient_ranges(checkpoint_dir: Path, names: tuple[str, ...] = THETA_NAME
             for name in names}
 
 
-def theta_ranges(checkpoint_dir: Path) -> dict[str, float]:
-    """:func:`coefficient_ranges` for the four theta -- the pre-Entry-35 spelling, kept for
-    its callers and tests.
-
-    :param checkpoint_dir: Directory holding `hlp_metadata.json`.
-    :type checkpoint_dir: Path
-    :return: ``{coefficient_name: max - min}`` for every coefficient in `THETA_NAMES`.
-    :rtype: dict[str, float]
-    """
-    return coefficient_ranges(checkpoint_dir, THETA_NAMES)
-
-
 def select(rows: list[dict[str, str]], level: str) -> list[dict[str, str]]:
     """The subset of recovery rows at one aggregation level.
 
-    :param rows: All rows of a `person_recovery.csv`.
+    :param rows: All rows of a `recovery_rows_<how>.csv` (written by run_synthetic_recovery.py).
     :type rows: list[dict[str, str]]
     :param level: ``"episode"`` (one row per fitted episode) or ``"person"`` (one row per
         synthetic agent, that agent's episodes already averaged by the producing script).
@@ -179,7 +165,7 @@ def rmse_and_bias(
 ) -> dict[str, float]:
     """RMSE and mean bias of an estimate against a known truth, each with a bootstrap CI.
 
-    Both use the user-stated definitions: ``RMSE = sqrt(mean((est - true)**2))`` and
+    Both use the standard definitions: ``RMSE = sqrt(mean((est - true)**2))`` and
     ``bias = mean(est - true)``. A positive bias means the estimator runs HIGH.
 
     The interval is a percentile bootstrap over the pairs, matching
@@ -252,8 +238,8 @@ def episodes_per_person(rows: list[dict[str, str]]) -> int:
     """How many episodes each person has, required to be the same for all of them.
 
     Derived rather than assumed: the two studies this script reads both use 6, but a smoke run
-    uses 2, and the split-half below divides by this number. Hardcoding it made the read-out
-    refuse any run that was not the full study.
+    uses 2, and the split-half below divides by this number. Hardcoding it would make the
+    read-out refuse any run that is not the full study.
 
     :param rows: Episode-level rows.
     :type rows: list[dict[str, str]]
@@ -335,12 +321,10 @@ def ceiling_for(reliability_one: float, level: str, n_episodes: int = EPISODES_P
     :param n_episodes: Episodes behind a person-level estimate; ignored at episode level.
     :type n_episodes: int
     :param level: ``"episode"`` (the estimate comes from one episode) or ``"person"``.
-        NOTE: a person-level estimate is a JOINT fit over that person's `EPISODES_PER_PERSON`
-        episodes (one summed log-likelihood), not the mean of their episode fits -- MEASURED
-        to differ from that mean by up to 0.42 on the collision penalty's 0-10 range. Scaling
-        the reliability by `EPISODES_PER_PERSON` is therefore an APPROXIMATION: it assumes the
-        joint fit's sampling variance falls like that of a 6-fold average, which holds under
-        the usual regularity conditions but was not verified here.
+        NOTE: a person-level estimate is the mean (or median) of that person's episode fits,
+        as run_synthetic_recovery.py's `aggregate_rows` writes it. Scaling the reliability by
+        `EPISODES_PER_PERSON` (Spearman-Brown) assumes parallel episode fits; it is exact for
+        the mean and an APPROXIMATION for the median.
     :type level: str
     :return: ``sqrt(reliability)`` at this level, or NaN if undefined.
     :rtype: float
@@ -512,9 +496,9 @@ def draw_panel(
     axis.grid(alpha=0.18, linewidth=0.7)
     for side in ("top", "right"):
         axis.spines[side].set_visible(False)
-    # | Titles are OFF by user request (2026-09-22): these figures go into documents where
-    # | the caption carries the title, and a printed title duplicates it. Kept commented
-    # | rather than deleted so restoring is a one-line uncomment.
+    # | Titles are OFF: these figures go into documents where the caption carries the title,
+    # | and a printed title duplicates it. Kept commented rather than deleted so restoring is
+    # | a one-line uncomment.
     # axis.set_title(title, fontsize=10)
     axis.text(0.04, 0.96,
               f"rho = {stats['spearman_rho']:+.2f} "
@@ -559,9 +543,9 @@ def plot_coefficient(
     handles, labels = axis.get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False,
                fontsize=9, bbox_to_anchor=(0.5, -0.04))
-    # | Titles are OFF by user request (2026-09-22): these figures go into documents where
-    # | the caption carries the title, and a printed title duplicates it. Kept commented
-    # | rather than deleted so restoring is a one-line uncomment.
+    # | Titles are OFF: these figures go into documents where the caption carries the title,
+    # | and a printed title duplicates it. Kept commented rather than deleted so restoring is
+    # | a one-line uncomment.
     # fig.suptitle(f"Parameter recovery: {pretty(coefficient)} (one point per {level})",
     #              fontsize=12)
     fig.tight_layout()
@@ -614,9 +598,9 @@ def plot_overview(
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False,
                fontsize=10, bbox_to_anchor=(0.5, -0.015))
-    # | Titles are OFF by user request (2026-09-22): these figures go into documents where
-    # | the caption carries the title, and a printed title duplicates it. Kept commented
-    # | rather than deleted so restoring is a one-line uncomment.
+    # | Titles are OFF: these figures go into documents where the caption carries the title,
+    # | and a printed title duplicates it. Kept commented rather than deleted so restoring is
+    # | a one-line uncomment.
     # fig.suptitle(f"Parameter recovery on synthetic truths (one point per {level})", fontsize=13)
     fig.tight_layout()
     png_path = out_dir / f"param_recovery_overview_{level}.png"
@@ -632,7 +616,7 @@ def plot_confusion(
 ) -> Path:
     """Every TRUE coefficient against every ESTIMATED one: recovery on the diagonal, trade-offs off it.
 
-    Readable because the truths are drawn INDEPENDENTLY per coefficient (Entry 31's design),
+    Readable because the truths are drawn INDEPENDENTLY per coefficient (by design),
     so an off-diagonal correlation is the estimator, not the sampling scheme. The
     diagonal repeats the headline recovery numbers; an off-diagonal cell says the estimator
     cannot separate those two coefficients -- pushing one truth up moves the OTHER estimate.
@@ -680,9 +664,9 @@ def plot_confusion(
     axis.set_xlabel("Estimated coefficient")
     axis.set_ylabel("True coefficient")
     # | Two short lines rather than one long one: a single line runs under the colorbar.
-    # | Titles are OFF by user request (2026-09-22): these figures go into documents where
-    # | the caption carries the title, and a printed title duplicates it. Kept commented
-    # | rather than deleted so restoring is a one-line uncomment.
+    # | Titles are OFF: these figures go into documents where the caption carries the title,
+    # | and a printed title duplicates it. Kept commented rather than deleted so restoring is
+    # | a one-line uncomment.
     # axis.set_title(f"Recovery on the diagonal, confusion off it\n(one point per {level})",
     #                fontsize=11)
     for i in range(len(names)):
@@ -731,7 +715,7 @@ def build_table(
 
 
 def print_table(table: list[dict[str, float | str]], level: str) -> None:
-    """Print the three headline numbers per coefficient, ASCII only (Rule 12).
+    """Print the three headline numbers per coefficient, ASCII only.
 
     :param table: Every computed statistics record.
     :type table: list[dict[str, float | str]]

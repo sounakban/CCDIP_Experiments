@@ -1,45 +1,46 @@
 """
-The parameter-recovery study designed in implementation.md Entry 31, extended in Entry 35 to
-any model variant: draw agents with known coefficients, simulate each on every human map,
-fit every episode, aggregate per agent.
+The parameter-recovery study, for any model variant: draw agents with known coefficients,
+simulate each on every human map, fit every episode, aggregate per agent.
 
-WHAT MAKES THIS DIFFERENT FROM THE STUDY IT REPLACES (Entry 29's stratified fits)
-    Entry 29 drew truths in four STRATA -- middle-of-range, within 5% of a random end, beyond
-    a random end, and a per-coefficient mixture. Two of those are bimodal by construction, so
-    their correlations measured a two-group separation rather than recovery across a range;
-    each stratum held only 6 agents; and the narrowest cell spanned 21% of its coefficient's
-    range, which depresses a correlation whatever the estimator does. Here every coefficient
-    is drawn INDEPENDENTLY and UNIFORMLY across its whole range, with no strata at all, which
-    removes those three problems together. Independence between coefficients also makes the
+WHY THE TRUTHS ARE UNIFORM AND INDEPENDENT, NOT STRATIFIED
+    Every coefficient is drawn INDEPENDENTLY and UNIFORMLY across its whole range, with no
+    strata. Strata such as "within 5% of a random end" or "beyond a random end" are bimodal by
+    construction, so their correlations measure a two-group separation rather than recovery
+    across a range; they split the agents into small cells; and a narrow cell depresses a
+    correlation whatever the estimator does. Independence between coefficients also makes the
     confusion matrix readable: any correlation between one coefficient's truth and another's
     estimate is the estimator trading them off, not the design putting them in step.
 
     What it costs is MISSPECIFICATION, which is narrower than "the boundary". Near-bound
-    truths are still produced, and continuously rather than as Entry 29's discrete contrast:
-    COMPUTED on the seeded 100-agent draw, 39 of the 400 coefficient values land within 5% of
-    a bound and the closest sits 0.0014 of range from one. What is absent is (a) any truth
+    truths are still produced, continuously rather than as a discrete stratum:
+    COMPUTED on the theta-only 100-agent draw (`--variant B_no_heuristics`, the default
+    `--study-seed` 20260921), 39 of the 400 coefficient values land within 5% of a bound and
+    the closest sits 0.0014 of range from one. (The paper's study draws A_full truths at the
+    sbatch's seed 20260923: 66 of 800 values within 5% of a bound, the closest 0.0008, and
+    10 of the 100 agents with two or more of their 8 coefficients near one.) What is absent is (a) any truth
     BEYOND a bound -- and railing is diagnosed in this project as a symptom of
     misspecification, not of near-bound truth -- and (b) the human pattern's intensity, since
     humans rail a mean of 2.79 coefficients of 4 at once while only 4 of these 100 agents
-    have even two near a bound. That exclusion is a decision (Entry 31), not an oversight,
+    have even two near a bound. That exclusion is a decision, not an oversight,
     and this study must not be quoted on the regime the human fits occupy.
 
-THE VARIANT, AND THE PAIRED ARM (Entry 35)
+THE VARIANT, AND THE PAIRED ARM
     `--variant` names the model that GENERATES the agents and is fitted to them; its free
-    coefficients are the truths (`variants.py`). The default is the shipped theta-only fit,
-    reproducing the Entry 31 study exactly. For `A_full` the truths are eight -- theta plus
-    the four heuristic weights, the weights uniform over the calibrated +-bounds of Entry 33.
+    coefficients are the truths (`variants.py`). The default is `A_full`, the paper's study
+    (`B_no_heuristics`, at the default study seed, reproduces the theta-only draw quoted
+    above). For `A_full` the truths are
+    eight -- theta plus the four heuristic weights, the weights uniform over the calibrated
+    +-bounds.
     A second variant (`--paired-arm`, default `B_no_heuristics`, the shipped theta-only
     fit) is ALSO fitted to every episode, first, and the variant is warm-started
     from it; the paired arm's estimates are recorded beside the variant's so theta recovery
-    WITH and WITHOUT the weights is read off the same episodes. NOTE (Entry 35 addendum 2):
-    the human fit chain now warm-starts `A_full` from `A_no_mean_distance`; this study keeps
-    B as A_full's start on purpose, so its chunk 0 (run before the chain) stays comparable and
-    the paired arm stays the theta-only fit the user asked to compare against.
+    WITH and WITHOUT the weights is read off the same episodes. NOTE: the human fit chain
+    warm-starts `A_full` from `A_no_mean_distance`; this study warm-starts it from the paired
+    arm instead, by design.
     The parent's fit is the misspecified arm here: the data carry heuristics it cannot
     represent, which is the direction the human fits are suspected of.
 
-EXTRA ARMS (Entry 35 addendum 6)
+EXTRA ARMS
     `--extra-arms` names further variants fitted to every episode, each from the box
     MIDPOINT. The model comparison adds `C_no_cognitive_cost`, putting all three reported
     models' likelihoods on the same synthetic episodes. Its columns carry its name as a
@@ -113,8 +114,12 @@ from human_modeling.inference.scripts.run_human_inference import (POSTERIOR_TAGS
                                                                      boundary_coefficients,
                                                                      fit_variant,
                                                                      rollout_vector)
-from human_modeling.inference.variants import (ATTENTION_CHOOSING_VARIANTS, DEFAULT_VARIANT,
+from human_modeling.inference.variants import (ATTENTION_CHOOSING_VARIANTS,
                                                   FitVariant, get_variant)
+
+# | The paper's recovery study is the full model; the human fit's DEFAULT_VARIANT (B) is the
+# | paired arm, so a no-flag run does not name the same model twice.
+RECOVERY_DEFAULT_VARIANT = "A_full"
 
 MIN_FRAMES = 100           # an episode shorter than this is discarded, as in run_human_inference
 N_HUMAN_MAPS = 6           # MEASURED: exp1_filtered.json contains exactly this many distinct maps
@@ -124,7 +129,7 @@ _LOG_PATH: Path | None = None
 def log(msg: str) -> None:
     """One timestamped line, also appended to the run log.
 
-    :param msg: Message text; ASCII only, since it reaches a console (Rule 12).
+    :param msg: Message text; ASCII only, since it reaches a console.
     :type msg: str
     """
     stamped = f"[{time.strftime('%H:%M:%S')}] {msg}"
@@ -212,7 +217,7 @@ def extract_human_maps(data_path: Path, n_maps: int) -> list[dict[str, Any]]:
 def load_or_extract_maps(results_dir: Path, data_path: Path, n_maps: int) -> list[dict[str, Any]]:
     """The map set for this study, cached beside the results after the first extraction.
 
-    Parsing the 900 MB source takes minutes, and a resumed run would pay it again on every
+    Parsing the 900 MB source is slow, and a resumed run would pay it again on every
     restart, so the extracted maps are written once and reloaded thereafter.
 
     :param results_dir: Study output directory, holding `maps.json` once written.
@@ -234,7 +239,7 @@ def load_or_extract_maps(results_dir: Path, data_path: Path, n_maps: int) -> lis
                              f"delete it to re-extract")
         log(f"  reusing {len(cached)} cached maps from {cache_path.name}")
         return cached
-    log(f"  extracting distinct maps from {data_path} (minutes: the file is ~900 MB)")
+    log(f"  extracting distinct maps from {data_path} (slow: the file is ~900 MB)")
     maps = extract_human_maps(data_path, n_maps)
     with io.open(cache_path, "w", encoding="utf-8") as fh:
         json.dump(maps, fh, sort_keys=True)
@@ -275,8 +280,8 @@ def simulate_episode(
 ) -> tuple[HumanEpisode, dict[str, Any], dict[str, float]]:
     """Simulate one agent on one map and package it as an episode the fitter accepts.
 
-    Actions are SAMPLED rather than taken greedily, matching every earlier synthetic test in
-    this package and giving the episode-to-episode variation the reliability ceiling measures.
+    Actions are SAMPLED rather than taken greedily, giving the episode-to-episode variation
+    the reliability ceiling measures.
 
     :param stack: Loaded models.
     :type stack: Any
@@ -316,7 +321,7 @@ def fit_columns(variant: FitVariant, arm_prefix: str = "") -> dict[str, str]:
 
     The variant's own theta sit under their bare names (the posterior MEAN, the value the
     behavioural validation rolls out) and its weights under ``w_<name>`` (the peak -- they
-    have no posterior, Entry 34), mirroring `run_human_inference.py`'s schema. A paired arm's
+    have no posterior), mirroring `run_human_inference.py`'s schema. A paired arm's
     columns carry its name as a prefix.
 
     :param variant: The fitted variant.
@@ -430,7 +435,7 @@ def fit_extra_arm(row: dict[str, Any], stack: Any, inp: Any, arm: FitVariant) ->
         f"{row[f'{arm.name}_seconds']:.0f}s")
     if info["no_progress"]:
         log(f"    WARNING: {arm.name}'s ascent never improved on its midpoint start "
-            f"(no_progress = 1); that arm's row is NOT an estimate -- see implementation.md Entry 34")
+            f"(no_progress = 1); that arm's row is NOT an estimate")
     return mode
 
 
@@ -497,7 +502,7 @@ def write_csv(path: Path, rows: list[dict[str, Any]], fields: list[str]) -> None
     # | Written to a sibling file and swapped in, so a kill mid-write leaves the previous
     # | complete file rather than a truncated one -- the episode file is rewritten whole after
     # | every episode, and losing a chunk's whole history to a millisecond window is the one
-    # | failure a resumable study must not have (independent review, 2026-09-23).
+    # | failure a resumable study must not have.
     tmp = path.with_name(path.name + ".tmp")
     with io.open(tmp, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
@@ -521,7 +526,7 @@ def aggregate_rows(
     :param truth_rows: One row per agent carrying its drawn coefficients as `true_<coef>`.
     :type truth_rows: list[dict[str, Any]]
     :param columns: ``{coefficient: episode column}`` to aggregate; the four theta under their
-        bare names by default (the pre-variant schema).
+        bare names by default.
     :type columns: dict[str, str] | None
     :param prefix: Prepended to the `mean_`/`median_` keys, to keep a paired arm's aggregates
         apart from the variant's in one record.
@@ -792,7 +797,7 @@ def merge_chunks(out_dir: Path, pattern: str, variant: FitVariant, paired: FitVa
 def main() -> None:
     """CLI: draw agents, simulate and fit every (agent, map) in this chunk, aggregate, write.
 
-    Numbered stages, each announced in the log (Rule 46):
+    Numbered stages, each announced in the log:
     1. Load the models, the variant's box and the map set.
     2. Write the manifest, so the run is reconstructible from its own output.
     3. Resume: skip (agent, map) pairs already on disk; a recorded pair that lacks an extra
@@ -811,25 +816,26 @@ def main() -> None:
                     help="source of the maps; parsed once, then cached as maps.json")
     ap.add_argument("--results-dir", required=True)
     # | [full-visibility] Only the attention-choosing variants: this study prepares and
-    # | simulates ordinary episodes, so a full-visibility arm would fail on every one (Entry 36).
-    ap.add_argument("--variant", default=DEFAULT_VARIANT, choices=list(ATTENTION_CHOOSING_VARIANTS),
+    # | simulates ordinary episodes, so a full-visibility arm would fail on every one.
+    ap.add_argument("--variant", default=RECOVERY_DEFAULT_VARIANT, choices=list(ATTENTION_CHOOSING_VARIANTS),
                     help=f"the model that generates the agents and is fitted to them; its "
-                         f"free coefficients are the truths. Default {DEFAULT_VARIANT} "
-                         f"reproduces the Entry 31 study")
+                         f"free coefficients are the truths. Default {RECOVERY_DEFAULT_VARIANT}, "
+                         f"the paper's study; B_no_heuristics at the default --study-seed reproduces the "
+                         f"theta-only 100-agent draw")
     ap.add_argument("--paired-arm", default="B_no_heuristics",
                     choices=list(ATTENTION_CHOOSING_VARIANTS),
                     help="a second variant fitted to every episode first (the variant is "
                          "then warm-started from it). Default B_no_heuristics, the theta-only "
                          "fit -- deliberately NOT the human chain's parent of A_full, which is "
-                         "A_no_mean_distance since Entry 35 addendum 2")
+                         "A_no_mean_distance")
     ap.add_argument("--extra-arms", nargs="*", default=[],
                     choices=list(ATTENTION_CHOOSING_VARIANTS),
                     metavar="NAME",
                     help="further variants fitted to every episode from the box midpoint, "
                          "independently of the other arms. Ex: --extra-arms C_no_cognitive_cost")
     ap.add_argument("--n-agents", type=int, default=2,
-                    help="agents in the WHOLE study. Default 2 completes locally in minutes; "
-                         "Entry 31 fixes the study size at 100, passed by the sbatch")
+                    help="agents in the WHOLE study. Default 2 (with --n-maps 2) is the local "
+                         "smoke; a power check fixes the study size at 100, passed by the sbatch")
     ap.add_argument("--agents", default=None, metavar="LO:HI",
                     help="only agents lo <= i < hi in this process (a job-array chunk); "
                          "default every agent")
@@ -877,7 +883,7 @@ def main() -> None:
         raise SystemExit(0 if complete else 1)
     maps = load_or_extract_maps(out_dir, Path(args.data_path), args.n_maps)
 
-    # | 2. Manifest: everything needed to reconstruct the run, per Rule 51.
+    # | 2. Manifest: everything needed to reconstruct the run.
     manifest = {"study_seed": args.study_seed, "n_agents": args.n_agents,
                 "agents_in_this_process": [agent_lo, agent_hi],
                 "n_maps": args.n_maps, "checkpoint_dir": str(args.hlp_checkpoint_dir),
@@ -960,7 +966,7 @@ def main() -> None:
                         f"estimate (run_human_inference.boundary_coefficients)")
                 if (info["no_progress"] and not boundary) or row[f"{paired.name}_no_progress"]:
                     log("    WARNING: an ascent never improved on its start (no_progress = 1); "
-                        "that arm's row is NOT an estimate -- see implementation.md Entry 34")
+                        "that arm's row is NOT an estimate")
             except Exception as exc:              # noqa: BLE001 - long-run isolation
                 with io.open(out_dir / "failures.jsonl", "a", encoding="utf-8") as fh:
                     fh.write(json.dumps({"agent_index": agent_index, "map_index": map_index,

@@ -1,7 +1,8 @@
 """
 Logic for automatically generating simulator maps
 The camera follows -Y direction (player drives "up").
-Each character is a tile (e.g., 1m x 1m). Road is a vertical corridor with boundaries '#'
+Each character is a 1.3 m x 1.3 m tile (TILE_SIZE_M). Road is a vertical corridor with boundaries
+'#', which each section replaces with its terrain symbol (only the buffer rows keep '#').
 """
 
 from typing import List, Dict, Any
@@ -17,31 +18,21 @@ from ..config import CONTEXT_DURATION, CONTEXT_DELAY, CONTEXT_FREQ
 # | Couccurrence logic:
 '''
 bound_greenpeaks    + sign_landslide            -> a landslide may be blocking half the road ahead
-bound_greenpeaks    + sign_slippery             -> road might be slippery
+bound_greenpeaks    + sign_deer                 -> deer may show up on road
 bound_snowpeaks     + sign_slippery             -> road might be slippery
 bound_snowpeaks     + sign_landslide            -> a landslide bay be blocking half the road ahead
 bound_forest        + sign_deer                 -> deer may show up on road
 bound_forest        + sign_slippery             -> nothing happens (flowing water)
 bound_snowforest    + sign_deer                 -> nothing happens
 bound_snowforest    + sign_slippery             -> road might be slippery
-bound_desert        + object_icePuddle          -> nothing happens (mirage) [Removed from logic]
-bound_desert        + sign_slow                 -> road might have more drag [Removed from logic]
-bound_residence     + sign_children             -> nothing happens [Removed from logic]
 bound_residence     + sign_deer                 -> deer may show up on road
-bound_residence     + sign_slippery             -> road might have more drag from water-logging [Removed from logic]
-bound_intersection  + sign_trafficlight_red     -> cars may cross intersection [Removed from logic]
 bound_intersection  + sign_trafficlight_yellow  -> nothing happens
 bound_intersection  + sign_trafficlight_green   -> nothing happens
-bound_intersection  + sign_noright              -> nothing happens [Removed from logic]
-    .               + sign_speed70              -> nothing happens [Removed from logic]
-    .               + sign_incline              -> nothing happens [Removed from logic]
     .               + sign_rail                 -> railroad ahead [no consequnence]
 '''
 
 # | Signs that are presnt in all terrains
 universal_signs = {
-    # "sign_speed70": 0.45,
-    # "sign_incline": 0.45,
     "sign_rail": 0.5,
     "None": 0.5,
 }
@@ -64,20 +55,12 @@ cooccurence_dict_l1 = {
         "sign_deer": 0.8,
         "sign_slippery": 0.8,
     },
-    # ---"bound_desert":         {
-    #     "sign_slow": 0.8,
-    #     "sign_slippery": 0.8,
-    # },
     "bound_residence":      {
-        # ---"sign_children": 0.6,
         "sign_deer": 0.6,
-        # ---"sign_slippery": 0.8,
     },
     "bound_intersection":   {
-        # ---"sign_trafficlight_red": 0.5,
         "sign_trafficlight_yellow": 0.25,
         "sign_trafficlight_green": 0.25,
-        # ---"sign_noright": 0.5,
     },
 }
 boundary_list = list(cooccurence_dict_l1.keys())
@@ -115,13 +98,11 @@ cooccurence_dict_l2 = {
     },
     "bound_residence":      {
         "sign_rail": [("object_rail", 1)],
-        # "sign_children": [],
         "sign_deer": [
                     ("object_deer_right", 0.4),
                     ("object_deer_left", 0.8),
                     ("object_deer_right", 0.6),
                     ],
-        # "sign_slippery": [("road_asphalt_drag", 1)],
     },
 }
 
@@ -204,7 +185,6 @@ class MapGenerator:
         if section_length < min_section_length:
             # | Reduce number of contexts if sections are short
             _ctx_freq = int(section_length // (1.1 * (CONTEXT_DURATION + context_gap)))
-            # print(f"WARNING: Low section length, using fewer ({_ctx_freq}) contexts per section")
         self.context_freq = _ctx_freq
         self.sections = sections
         self.section_length = section_length
@@ -285,10 +265,12 @@ class MapGenerator:
         Algorithmically generates pseudo-random maps for RL training
 
         Args:
-            include_goal (bool): If true, add goal tiles to the last row of the map
+            include_goal (bool): If true, add goal tiles across the lanes at row
+                buffer_row_count - 2 (row 15; row 0 is the far end of the map)
 
         Returns:
-            List[str]: A map represented as a list of strings. Each string is a row of the map.
+            dict: {"base": list of row strings, "objects": list of (OBJECTS symbol, {x, y, ...})
+            tuples, "plr_x": start column, "plr_y": start row (near the bottom of the map)}.
         """
         self.occupied_tiles = set()  # Reset occupancy
         self.generated_map_objs = []
@@ -436,8 +418,9 @@ class MapGenerator:
                 if self._try_place_object(self.object_name2symbol[car_type], cx, cy, total_len, buffer_y=self.car_buffer_y, vx=0, vy=0):
                     placed_cars += 1
                 # O(1) swap-pop: avoids O(n) element shifting from list.pop(mid-index).
-                # buffer_y=3 blocks the placed row and its neighbours regardless of x,
-                # so exhausting a y slot after one attempt is correct.
+                # Each y slot gets exactly one placement attempt, successful or not. Occupancy
+                # is checked per tile (a placed car reserves its own columns over +/- car_buffer_y
+                # rows), so a failed slot is not necessarily full at every x.
                 last = len(y_candidates) - 1
                 y_candidates[pick_idx] = y_candidates[last]
                 y_weights[pick_idx] = y_weights[last]

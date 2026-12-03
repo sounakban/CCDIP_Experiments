@@ -1,8 +1,8 @@
 """
-The full-visibility SANITY CHECK (implementation.md Entry 36): does forcing every car visible
+The full-visibility SANITY CHECK: does forcing every car visible
 change how well the no-cognitive-cost model fits the human actions?
 
-THE QUESTION (user, 2026-11-10)
+THE QUESTION
     Both models fit the same three coefficients with cognitive cost pinned at 0. The
     no-cognitive-cost model (`C_no_cognitive_cost`) still chooses which cars to attend and
     averages over those choices; the full-visibility model (`C_full_visibility`) sees the 6
@@ -17,10 +17,10 @@ THE QUESTION (user, 2026-11-10)
 
 WHAT IT DOES NOT ANSWER
     Whether the two models DRIVE alike when rolled out (collisions, lane changes): that is
-    `estimation/validate.py`'s question and was not asked for. Nor parameter recovery. This
-    is recorded as a sanity check, not as a finding of the paper.
+    `estimation/validate.py`'s question, not run here. Nor parameter recovery. This is a
+    sanity check, not a finding of the paper.
 
-THE STATISTICS (user, 2026-11-10), per EPISODE as in the model-comparison figures
+THE STATISTICS, per EPISODE as in the model-comparison figures
     mean, SD (ddof 1), and the SE two ways: SD / sqrt(n episodes), the convention of
     `model_comparison_summary.txt`, which ignores that a participant's episodes are
     correlated; and the participant-bootstrap SE, the SD of the bootstrap means, which does
@@ -43,16 +43,16 @@ THE STATISTICS (user, 2026-11-10), per EPISODE as in the model-comparison figure
 
     PAIRED ARM: the no-cognitive-cost model is REFITTED in the same job, so both arms share
     the code, the device and the run. The same statistics against the STORED no-cognitive-cost
-    fits (the October run) are written as a second row, so a reader can see whether the
+    fits (`--stored-fit`) are written as a second row, so a reader can see whether the
     verdict depends on which fit it is read against.
 
-THE REFIT CHECK (user, 2026-11-10: "report if your changes caused a change in the fit")
+THE REFIT CHECK
     Per episode, the refitted no-cognitive-cost peak against the stored one: the log-likelihood
-    at the peak and the three fitted coefficients. The code path the no-cognitive-cost model
-    runs is unchanged by Entry 36 -- the code before and after it fitted one episode
-    identically in all 40 output columns on a local CPU -- so a difference here is noise
-    between devices (0.043 nats on that episode, local CPU vs the October cluster GPU), not
-    the change.
+    at the peak and the three fitted coefficients. The full-visibility model does not touch
+    the no-cognitive-cost model's code path (MEASURED: one episode fits identically in all 40
+    output columns on a local CPU with and without the full-visibility code), so a difference
+    here is taken as noise between devices (0.043 nats on that episode, local CPU vs the
+    cluster GPU that produced the stored fit).
 
 OUTPUTS in ``--results-dir`` (the directory holding both `fit_variant_*.csv`):
     `delta_bic_full_visibility.csv`           one row per reference (refit, stored)
@@ -88,10 +88,11 @@ FULL = "C_full_visibility"
 REFERENCE = "C_no_cognitive_cost"
 EQUIVALENCE_MARGIN = BIC_DELTA_THRESHOLD   # +-10 per episode, the figures' ambiguity band
 # | Refit differences above this many nats are counted in the report. Set from ONE
-# | measurement (2026-11-10, episode q2Hacr0m g1): the same code fitted on a local CPU and on
-# | the cluster GPU of the October run reached peaks 0.043 nats apart, while the code before
-# | and after Entry 36 was bit-identical on the CPU. So device noise alone reaches a few
-# | hundredths of a nat; 0.1 is about twice that and 1/50 of the delta-BIC margin in nats.
+# | measurement (episode q2Hacr0m g1): the same code fitted on a local CPU and on the cluster
+# | GPU that produced the stored fit reaches peaks 0.043 nats apart, while the fit is
+# | bit-identical on the CPU with and without the full-visibility code. So device noise alone
+# | reaches a few hundredths of a nat; 0.1 is about twice that and 1/50 of the delta-BIC
+# | margin in nats.
 REFIT_MATCH_NATS = 0.1
 SUMMARY_FIELDS = ["comparison", "reference_source", "n_episodes", "n_participants", "mean",
                   "sd", "se_naive", "se_bootstrap", "ci_lo", "ci_hi", "median",
@@ -286,7 +287,7 @@ def refit_rows(refit: dict[tuple[str, int], dict[str, Any]],
 def format_report(summaries: list[dict[str, Any]], refit: list[dict[str, Any]],
                   n_refit_missing: int) -> str:
     """
-    Every number as plain ASCII text (Rule 12).
+    Every number as plain ASCII text.
 
     :param summaries: The :data:`SUMMARY_FIELDS` rows.
     :type summaries: list[dict[str, Any]]
@@ -297,7 +298,7 @@ def format_report(summaries: list[dict[str, Any]], refit: list[dict[str, Any]],
     :return: Multi-line text.
     :rtype: str
     """
-    lines = ["SANITY CHECK, not a finding (implementation.md Entry 36).",
+    lines = ["SANITY CHECK, not a finding.",
              "delta BIC per episode = BIC(full-visibility) - BIC(no-cognitive-cost); positive "
              "means full visibility fits the human actions worse. Both models have 3 free "
              "coefficients, so delta BIC = 2 x (NLL difference).",
@@ -370,8 +371,8 @@ def main() -> None:
                     help="directory holding fit_variant_C_full_visibility.csv and "
                          "fit_variant_C_no_cognitive_cost.csv (the refit); outputs land here")
     ap.add_argument("--stored-fit", default=None,
-                    help="the stored fit_variant_C_no_cognitive_cost.csv to compare against "
-                         "(the October run); omitted, only the paired refit row is written")
+                    help="the stored fit_variant_C_no_cognitive_cost.csv to compare against; if "
+                         "omitted, only the paired refit row is written")
     args = ap.parse_args()
     results_dir = Path(args.results_dir)
 
@@ -403,7 +404,7 @@ def main() -> None:
     if stored_keys:
         values = episode_delta_bic(full, stored, stored_keys)
         delta_stored = dict(zip(stored_keys, values))
-        summaries.append({"comparison": comparison, "reference_source": "stored (October run)",
+        summaries.append({"comparison": comparison, "reference_source": "stored",
                           **delta_summary(values, np.array([k[0] for k in stored_keys]))})
 
     # | 4. The refit check.

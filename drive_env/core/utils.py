@@ -83,8 +83,9 @@ def get_obs_window(visible_height_tiles: int,
     :param player: Current player-state instance
     :type player: PlayerState
 
-    :return: integer tuple representing the width and height of the window 
-    :rtype: Tuple[int, ...]
+    :return: camera origin x and y in metres, then the tile-index bounds x0, x1, y0, y1 of
+        the visible window (y1 includes one extra row behind the ego car)
+    :rtype: Tuple[float, float, int, int, int, int]
     """
     # | Draw visible map tiles around camera window (origin at top-left)
     # |  cam_origin is in world space (metres); the span must use TILE_SIZE_M so

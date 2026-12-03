@@ -43,7 +43,7 @@ ASSETS = {
 #| Name to numerical ID mappings for observation for ML training
 # | NOTE: Each id is a one-hot position in the trained networks' input, so the numbers are
 # | fixed: never renumber, and keep "object_flag" at 39 (the one-hot width is max id + 1 = 40).
-# | Ids whose objects the map generator never produces were dropped without renumbering.
+# | The ids have gaps: objects the map generator never produces have no id.
 objectID_dict = {
     "car_player": 0,
     "road_asphalt": 1,
@@ -78,7 +78,8 @@ objectID_dict = {
 }
 
 # | Road types define steering multiplier and acceleration factor
-# |  ROad tiles with negative multipliers lead to unpredictable behavior with same magnitude
+# |  Any steer_mult other than 1.0 marks a slippery tile (random lane snaps, see mdp.py);
+# |  the value itself is otherwise unused
 TILE_TYPES = {
     ".": { "name": "road_asphalt", "steer_mult": 1.0, "accel_mult": 1.0, "sprite": ASSETS["road_asphalt"], "type": "road",},
     "x": { "name": "road_goal","steer_mult": 0.0, "accel_mult": 0.0, "sprite": ASSETS["road_goal"], "type": "road",},
@@ -123,7 +124,6 @@ OBJECTS = {
         "reward": 0.0,
         "miss_penalty": -1.0,
         "sprite": ASSETS["object_flag"],
-        # "symbol": "P",
         "interactable": True,
     },
     "EnemyCar1": {
@@ -131,9 +131,8 @@ OBJECTS = {
         "name": "car_enemy",
         **vertical_car_size,
         "vx": 0.0, "vy": 5.0,
-        "max_v": 0.65, # Max allowed speed, expressed as percentage of ego speed
+        "max_v": 0.65, # Max speed in metres per frame (mdp.py multiplies by 30: 19.5 m/s, 65% of the ego MAX_SPEED)
         "sprite": ASSETS["car_enemy"],
-        # "symbol": "E",
     },
     "EnemyCar2": {
         **car_properties,
@@ -141,9 +140,8 @@ OBJECTS = {
         **vertical_car_size,
         "w": 0.8, "h": 1.2,
         "vx": 0.0, "vy": 6.0,
-        "max_v": 0.65, # Max allowed speed, expressed as percentage of ego speed
+        "max_v": 0.65, # Max speed in metres per frame (mdp.py multiplies by 30: 19.5 m/s, 65% of the ego MAX_SPEED)
         "sprite": ASSETS["car_enemy2"],
-        # "symbol": "E",
     },
     "EnemyCar3": {
         **car_properties,
@@ -151,30 +149,27 @@ OBJECTS = {
         **vertical_car_size,
         "w": 0.8, "h": 1.2,
         "vx": 0.0, "vy": 3.0,
-        "max_v": 0.65, # Max allowed speed, expressed as percentage of ego speed
+        "max_v": 0.65, # Max speed in metres per frame (mdp.py multiplies by 30: 19.5 m/s, 65% of the ego MAX_SPEED)
         "sprite": ASSETS["car_enemy3"],
-        # "symbol": "E",
     },
     "DeerLeft": {
         "name": "object_deer_left",
         "w": 1, "h": 1,
         "vx": -0.012, "vy": 0.006,
-        "max_v": 0.03, # Max allowed speed, expressed as percentage of ego speed
+        "max_v": 0.03, # Max speed in metres per frame (mdp.py multiplies by 30: 0.9 m/s)
         "crash": True,
         "reward": -10.0,
         "sprite": ASSETS["object_deer_left"],
-        # "symbol": "C",
         "interactable": False,
     },
     "DeerRight": {
         "name": "object_deer_right",
         "w": 1, "h": 1,
         "vx": 0.012, "vy": -0.006,
-        "max_v": 0.03, # Max allowed speed, expressed as percentage of ego speed
+        "max_v": 0.03, # Max speed in metres per frame (mdp.py multiplies by 30: 0.9 m/s)
         "crash": True,
         "reward": -10.0,
         "sprite": ASSETS["object_deer_right"],
-        # "symbol": "C",
         "interactable": False,
     },
     "Landslide": {
@@ -184,61 +179,53 @@ OBJECTS = {
         "crash": True,
         "reward": -10.0,
         "sprite": ASSETS["object_landslide"],
-        # "symbol": "C",
         "interactable": False,
     },
     "Railroad": {
         "name": "object_rail",
         "w": TILE_SIZE_M, "h": TILE_SIZE_M,
         "vx": 0.0, "vy": 0.0,
-        "crash": False,                  # interactable without crash
+        "crash": False,                  # decorative: neither crashable nor interactable
         "reward": 0.0,
         "sprite": ASSETS["object_rail"],
-        # "symbol": "C",
         "interactable": False,
     },
     "TrafficlightGreen": {
         "name": "sign_trafficlight_green",
         "w": 0.6, "h": 0.8,
         "vx": 0.0, "vy": 0.0,
-        "crash": False,                  # interactable without crash
+        "crash": False,                  # decorative: neither crashable nor interactable
         "reward": 0.0,
         "sprite": ASSETS["sign_trafficlight_green"],
-        # "symbol": "C",
         "interactable": False,
     },
     "TrafficlightYellow": {
         "name": "sign_trafficlight_yellow",
         "w": 0.6, "h": 0.8,
         "vx": 0.0, "vy": 0.0,
-        "crash": False,                  # interactable without crash
+        "crash": False,                  # decorative: neither crashable nor interactable
         "reward": 0.0,
         "sprite": ASSETS["sign_trafficlight_yellow"],
-        # "symbol": "C",
         "interactable": False,
     },
     "SignSlippery": {
         "name": "sign_slippery",
         **sign_properties,
         "sprite": ASSETS["sign_slippery"],
-        # "symbol": "C",
     },
     "SignRailroad": {
         "name": "sign_rail",
         **sign_properties,
         "sprite": ASSETS["sign_rail"],
-        # "symbol": "C",
     },
     "SignLandslide": {
         "name": "sign_landslide",
         **sign_properties,
         "sprite": ASSETS["sign_landslide"],
-        # "symbol": "C",
     },
     "SignDeer": {
         "name": "sign_deer",
         **sign_properties,
         "sprite": ASSETS["sign_deer"],
-        # "symbol": "C",
     },
 }

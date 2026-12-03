@@ -1,8 +1,7 @@
 """
-Gates on the per-participant BIC tests the paper reports (implementation.md Entry 35
-addendum 4): averaging within participants before testing, the sign convention, and Holm's
-adjustment across pairs. Each has a known-bad arm, so a test that could pass by construction
-is shown not to.
+Gates on the per-participant BIC tests the paper reports: averaging within participants
+before testing, the sign convention, and Holm's adjustment across pairs. Each has a
+known-bad arm, so a test that could pass by construction is shown not to.
 """
 
 from __future__ import annotations

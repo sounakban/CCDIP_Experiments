@@ -1,16 +1,17 @@
 """
-Checkpoint-free properties of V4's differentiable likelihood components.
+Checkpoint-free properties of the differentiable likelihood components.
 
 WHAT RUNS HERE AND WHAT DOES NOT
-    The full-path correctness gate — agreement with the numpy production likelihood at
-    2.14e-16 on real episodes — needs the checkpoint and the GPU, so it lives in the spike
-    scripts, not this suite. What CAN be pinned without a checkpoint is everything this
-    package added around the policy: the 6-slot theta expansion.
+    The full-path correctness gate — agreement with the numpy likelihood on a real episode
+    (bar 1e-6; MEASURED 4.5e-10 with the heuristics active) — needs the checkpoint, so it
+    lives in ``test_heuristic_fitting.py`` and ``test_full_visibility.py``, not here. What CAN be
+    pinned without a checkpoint is everything this package builds around the policy: the
+    6-slot theta expansion.
 
 A TRAP THIS FILE EXISTS TO AVOID
-    The first gate's "can it fail" check perturbed the SHARED emission tables — both paths
-    moved together, which proves consistency but not that the gate would catch a defect in
-    the PORT itself. The known-bad test here breaks exactly one side (a scrambled theta
+    A "can it fail" check that perturbs the SHARED emission tables moves both paths
+    together, which proves consistency but not that the gate would catch a defect in the
+    torch path itself. The known-bad test here breaks exactly one side (a scrambled theta
     order) and requires disagreement.
 """
 

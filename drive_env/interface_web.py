@@ -185,8 +185,6 @@ if _IN_BROWSER:
         status_el.textContent = f"Score: {mdp.score:.2f}"
 
         while running:
-            # print(mdp.timestep)
-
             ctx.fillStyle = "#101418"
             ctx.fillRect(0, 0, W, H)
 
@@ -232,6 +230,7 @@ if _IN_BROWSER:
             # the game ended. Event frames are always stored at full resolution.
             # Non-event frames are stored at 1-in-n to reduce telemetry size
             # while retaining enough temporal resolution for behaviour analysis.
+            # n = 1 in this build (every frame is stored); the paper's data collection used n = 3.
             is_event = bool(info) or done
             if is_event or (mdp.timestep % 1 == 0):
                 # Overwrite the snapshot's reward/info with this step's results.
@@ -289,11 +288,6 @@ if _IN_BROWSER:
 
             # Update score display in status element
             status_el.textContent = f"Score: {mdp.score:.2f}"
-
-            # HUD (optional debug info - can be removed if not needed)
-            # ctx.fillStyle = "#e5e5e5"
-            # ctx.font = "14px sans-serif"
-            # ctx.fillText(f"Pos: ({player.x:.1f}, {player.y:.1f})  Vel: ({player.vx:.1f}, {player.vy:.1f})", 12, 24)
 
             if done:
                 print("Game Over")

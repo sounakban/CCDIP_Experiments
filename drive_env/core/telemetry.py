@@ -63,7 +63,8 @@ class Telemetry:
 
         Args:
             observation: Pre-computed observation returned by mdp.observationHuman()
-                         or mdp.observationRL(). Must be captured before mdp.step().
+                         (it must be JSON-serialisable, so not the observationRL() array).
+                         Must be captured before mdp.step().
             action (int): The action taken at this timestep (e.g. CarMDP.ACCEL).
             timestep (int): The MDP timestep at which the observation was taken.
                             Should be captured before mdp.step() increments it.

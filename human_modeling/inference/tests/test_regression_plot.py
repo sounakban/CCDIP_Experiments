@@ -1,5 +1,5 @@
 """
-The behavioural regression plot reports two different numbers (Entry 35 addendum 3): the
+The behavioural regression plot reports two different numbers: the
 Pearson correlation, blind to offset and scale, and the variance-explained R2 against
 ``y = x``. A shifted but perfectly ranked prediction is the case that tells them apart.
 """

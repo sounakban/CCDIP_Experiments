@@ -7,7 +7,7 @@
 #   1. From the login node, go to the ROOT of the clone and update it:
 #        cd <the clone>
 #        git pull
-#   2. Choose the SP in the configuration block below. LLP_DIR is any directory holding
+#   2. Choose the SP in the configuration block below. SP_DIR is any directory holding
 #      hrl_llp_metadata.json and the SP weights (model_final.pt as the SP trainer writes
 #      them, or llp_model_final.pt as an SSP run directory and the committed checkpoint
 #      carry them):
@@ -24,9 +24,10 @@
 #   5. The run lands in the clone's gitignored temp/ (see OUT_PATH below):
 #        temp/reproduction/training/CarDrivingEnv-v0__<EXP_NAME>__<seed>__<pid>__<timestamp>/
 #          hlp_model_final.pt, hlp_metadata.json, llp_model_final.pt, hrl_llp_metadata.json,
-#          training plots, one rollout
-#      That directory is a complete checkpoint: copy it down and compare it with
-#      human_modeling/inference/checkpoint through the local behavioural check.
+#          the TensorBoard event file, hlp_step_<N>.pt every 100 iterations (--save_frequency),
+#          and one rollout (rollout.mp4, rollout_steps.jsonl)
+#      That directory is a complete checkpoint: pass it wherever human_modeling/inference/
+#      checkpoint is expected (--hlp-checkpoint-dir, --run-dir) to compare the two.
 #
 # SETTINGS
 #   The argument block reproduces human_modeling/inference/checkpoint/hlp_metadata.json (SSP
@@ -50,7 +51,7 @@
 #SBATCH --account=torch_pr_1094_tandon_priority
 
 # --- Configuration -- edit here, never as sbatch arguments -----------------------------
-LLP_DIR="human_modeling/inference/checkpoint"   # the SP to train on (see HOW TO RUN, step 2)
+SP_DIR="human_modeling/inference/checkpoint"   # the SP to train on (see HOW TO RUN, step 2)
 OUT_PATH="temp/reproduction/training"             # under the clone, gitignored
 EXP_NAME="SSP_reproduction"                     # name the SP in it when it is not the committed one
 TOTAL_TIMESTEPS=1_500_000_000
@@ -59,13 +60,13 @@ SEED=158
 # --- Where things are: FOUND, never written in ------------------------------------------
 REPO_DIR="${SLURM_SUBMIT_DIR}"
 PROJECT_DIR="$(dirname "${REPO_DIR}")"
-[ -f "${REPO_DIR}/modules/base_models/SSP/train_hlp_PPO.py" ] \
+[ -f "${REPO_DIR}/modules/hierarchical_model/SSP/train_hlp_PPO.py" ] \
   || { echo "ERROR: submit this job from the clone's root (got ${REPO_DIR})"; exit 1; }
-[ -f "${REPO_DIR}/${LLP_DIR}/hrl_llp_metadata.json" ] \
-  || { echo "ERROR: no SP checkpoint at ${REPO_DIR}/${LLP_DIR}"; exit 1; }
-mkdir -p "${PROJECT_DIR}/slurm_output" "${REPO_DIR}/${OUT_PATH}"
+[ -f "${REPO_DIR}/${SP_DIR}/hrl_llp_metadata.json" ] \
+  || { echo "ERROR: no SP checkpoint at ${REPO_DIR}/${SP_DIR}"; exit 1; }
+mkdir -p "${REPO_DIR}/${OUT_PATH}"   # slurm_output/ must already exist: Slurm opens the log before this runs (NYU_HPC.md, step 1)
 cd "${PROJECT_DIR}"
-echo "=== train SSP on ${LLP_DIR} | job ${SLURM_JOB_ID} | $(date) | $(hostname) | clone ${REPO_DIR} ==="
+echo "=== train SSP on ${SP_DIR} | job ${SLURM_JOB_ID} | $(date) | $(hostname) | clone ${REPO_DIR} ==="
 
 # --- Utilisation monitor (every 5 minutes, to the job log) ------------------------------
 ( while true; do
@@ -88,12 +89,9 @@ set -e
 source /ext3/env.sh
 conda activate puffer_env
 cd "${REPO_DIR}"
-nice -n 19 python extras/server_instructions/gpu_heartbeat.py &
-HEARTBEAT_PID=\$!
-trap 'kill \${HEARTBEAT_PID} 2>/dev/null; true' EXIT; trap 'exit 143' TERM INT
 
-python modules/base_models/SSP/train_hlp_PPO.py \
-  --llp_checkpoint_dir      ${LLP_DIR} \
+python modules/hierarchical_model/SSP/train_hlp_PPO.py \
+  --llp_checkpoint_dir      ${SP_DIR} \
   --total_timesteps         ${TOTAL_TIMESTEPS} \
   --seed                    ${SEED} \
   --exp_name                ${EXP_NAME} \

@@ -1,9 +1,8 @@
 """
 grid.py — tabulate the log-likelihood on a fixed lattice over the coefficients.
 
-The lattice is the workhorse of hlp_v3. Evaluating one episode's log-likelihood at
-every lattice point costs ~11 minutes and is done ONCE; afterwards every posterior,
-every forgetting value, every episode ordering and every convergence curve is arithmetic
+The fit (`fit_gradient.fit_posterior`) evaluates one episode's log-likelihood at every
+point of a small lattice around its peak, ONCE; the posterior summaries are then arithmetic
 on the stored array (see ``update.py``).
 
 Two properties earn it that role over sampling or a Gaussian fit:
@@ -22,8 +21,8 @@ carries equal prior mass under the uniform prior and the sum over the lattice is
 Riemann sum. Placing points on the bounds instead would give the two end points half a
 cell each and quietly distort exactly the edge region that matters most here.
 
-RESOLUTION IS THE HARD PART, and measurement changed the picture. A lattice spanning the
-whole trained range is FAR too coarse: on real episodes the posterior fits inside ONE cell
+RESOLUTION IS THE HARD PART. A lattice spanning the whole trained range is FAR too coarse
+(measured): on real episodes the posterior fits inside ONE cell
 of a 4-per-axis lattice, with a single point holding 95-99% of belief and an effective
 contributing-point count of 1.02 out of 256. A thousand frames of evidence sharpen the
 surface far beyond what a whole-range lattice can describe, so such a lattice reports the
@@ -127,8 +126,8 @@ def evaluate_episode(
     """
     Log-likelihood of one episode at every lattice point.
 
-    The expensive call — roughly ``n_points`` times 0.165 s. Its result is what every
-    later computation reuses, so it is written to disk by the caller and never repeated.
+    The expensive call — one full likelihood evaluation per lattice point. Its result is what
+    every later computation reuses, so it is written to disk by the caller and never repeated.
 
     :param stack: Loaded models and metadata.
     :type stack: ModelStack
@@ -139,7 +138,7 @@ def evaluate_episode(
     :param embed: A function from a lattice point to the full coefficient vector the
         likelihood reads, when the lattice spans only some coefficients and the rest are
         held at a fitted value -- the heuristic weights, or a model variant's pinned theta
-        (``variants.FitVariant.embed``; implementation.md Entry 34). Omitting it scores the
+        (``variants.FitVariant.embed``). Omitting it scores the
         points as they are. Note what the result then means: a CONDITIONAL posterior given
         the fixed values, not a marginal one, so it does not carry the fixed coefficients'
         own uncertainty into theta's.
@@ -172,9 +171,11 @@ def build_zoom_grid(
     reports the SPACING OF ITS OWN POINTS rather than any property of the posterior.
 
     Spreading the same points over a small box around the peak fixes that. The cost is
-    that the answer is only valid if the box really does contain the belief, which is not
-    assumed — :func:`zoom_covers_mass` checks it against the coarse pass that located the
-    peak, and a box that misses mass must be widened rather than trusted.
+    that the answer is only valid if the box really does contain the belief. Nothing checks
+    this automatically: production sizes the box from the curvature at the peak
+    (`fit_gradient.curvature_half_widths`) and clips it to the trained range. The reported
+    `<coef>_edge_mass` is the mass within 5% of a TRAINED bound, not at the box's edges, so a
+    mid-range box that misses mass is not flagged.
 
     :param lo: Lower bound per coefficient; the zoom never extends past it.
     :type lo: np.ndarray

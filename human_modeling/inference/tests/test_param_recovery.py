@@ -1,10 +1,10 @@
 """
 Checkpoint-free suite for `scripts/analyze_param_recovery.py` and the `bootstrap_spearman`
-it added to `scripts/bootstrap_stats.py` (implementation.md Entry 29).
+it uses from `scripts/bootstrap_stats.py`.
 
 Every statistic is checked in BOTH directions -- on an input whose answer is known to be good
 and on one known to be bad -- because a recovery read-out that silently reports a healthy
-number on broken input is worse than no read-out at all (CLAUDE.md *Verification & Evidence*).
+number on broken input is worse than no read-out at all.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import pytest
 from human_modeling.inference.model.choice import THETA_NAMES
 from human_modeling.inference.scripts.analyze_param_recovery import (
     EPISODES_PER_PERSON, POOLED, ceiling_for, rmse_and_bias, select, shared_limits,
-    spearman_brown, split_half_reliability, theta_ranges,
+    spearman_brown, split_half_reliability,
 )
 from human_modeling.inference.scripts.bootstrap_stats import (
     bootstrap_correlation, bootstrap_indices, bootstrap_spearman,
@@ -30,7 +30,7 @@ COEFFICIENT = "hlp_collision_penalty"
 
 def make_rows(estimates_by_person: dict[str, list[float]], stratum: str = "interior",
               coefficient: str = COEFFICIENT, truth: float = 5.0) -> list[dict[str, str]]:
-    """Episode-level recovery rows in the schema `person_recovery.csv` uses.
+    """Episode-level recovery rows in the schema `recovery_rows_<how>.csv` uses.
 
     :param estimates_by_person: Fitted value per episode, keyed by person.
     :type estimates_by_person: dict[str, list[float]]
@@ -163,7 +163,7 @@ def test_ceiling_scales_with_the_episode_count_it_is_given():
 
 
 # ===========================================================================
-# 4. Spearman versus Pearson, the reason the headline statistic changed
+# 4. Spearman versus Pearson, the reason the headline statistic is Spearman
 # ===========================================================================
 
 
@@ -201,25 +201,6 @@ def test_select_filters_by_level():
     assert len(select(rows, "episode")) == 4
     # | Known-bad direction: a level that appears nowhere must yield nothing, not everything.
     assert select(rows, "person") == []
-
-
-def test_theta_ranges_reads_the_checkpoint_metadata(tmp_path: Path):
-    """Ranges come from `hlp_param_config`, as max - min, for every fitted coefficient."""
-    config = [{"name": name, "min": 0.0, "max": float(i + 2)}
-              for i, name in enumerate(THETA_NAMES)]
-    with io.open(tmp_path / "hlp_metadata.json", "w", encoding="utf-8") as fh:
-        json.dump({"hlp_param_config": config}, fh)
-    ranges = theta_ranges(tmp_path)
-    assert ranges[THETA_NAMES[0]] == pytest.approx(2.0)
-    assert set(ranges) == set(THETA_NAMES)
-
-
-def test_theta_ranges_fails_loudly_on_a_missing_coefficient(tmp_path: Path):
-    """A metadata file that omits a fitted coefficient must raise, not default to a range."""
-    with io.open(tmp_path / "hlp_metadata.json", "w", encoding="utf-8") as fh:
-        json.dump({"hlp_param_config": [{"name": "something_else", "min": 0.0, "max": 1.0}]}, fh)
-    with pytest.raises(KeyError):
-        theta_ranges(tmp_path)
 
 
 def test_shared_limits_span_every_row():
@@ -272,7 +253,7 @@ def test_bootstrap_indices_draws_whole_clusters():
 
 
 def test_bootstrap_indices_without_clusters_is_the_plain_bootstrap():
-    """Passing None must reproduce the original row-resampling exactly, seed for seed."""
+    """Passing None must reproduce plain row-resampling exactly, seed for seed."""
     expected = np.random.default_rng(7).choice(np.arange(20), 20)
     assert np.array_equal(bootstrap_indices(np.random.default_rng(7), 20, None), expected)
 

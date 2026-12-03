@@ -3,31 +3,30 @@ Fit every human episode under one or more MODEL VARIANTS, in the schema the beha
 validation consumes. Resumable per (episode, variant); chunkable for a job array.
 
 THE FITTING METHOD
-    Gradient ascent to the mode, curvature at the mode, one 81-point box over the free theta
-    (`fit_posterior`).
+    Gradient ascent to the mode, curvature at the mode, one box of 3 points per free theta
+    (`fit_posterior`; 81 points for four free theta, 27 for the C variants' three).
 
-    The grid "lattice" search this script once offered as a second arm was removed once the
-    comparison it existed for was settled -- V4 reaches the same accuracy for a fraction of
-    the cost. The comparison itself is recorded in `version_history.md`; nothing here runs it.
+    No grid ("lattice") search is offered: the gradient method reaches the same accuracy for
+    a fraction of the cost.
 
-THE VARIANTS (`variants.py`, implementation.md Entry 35 and its addendum 2)
+THE VARIANTS (`variants.py`)
     Each variant names the coefficients it fits and pins the rest; the estimator sees only
     the free vector and the likelihood only the full one. Within one episode the requested
     variants are fitted in `variants.FIT_ORDER`, the nested chain C -> B -> A' -> A: each
     model is WARM-STARTED from the one it contains, so more parameters never fit worse. B, the
     shipped fit, is the one model with two sensible starts and runs BOTH -- the midpoint (the
     shipped start) and C's solution -- keeping the better; the `warm_start` column records
-    which won. The default is `B_no_heuristics` alone, whose output is then bit-identical to
-    what this script wrote before variants existed (gated: tests/test_variants.py).
+    which won. The default is `B_no_heuristics` alone, which is exactly the plain theta-only
+    path (gated: tests/test_variants.py).
 
-    `C_full_visibility` (Entry 36) sits outside the chain: it starts from the midpoint, nothing
+    `C_full_visibility` sits outside the chain: it starts from the midpoint, nothing
     starts from it, and it is fitted on a SECOND prepared episode whose tables have every car
     visible. That episode is built only when the variant is requested, so it costs nothing
     otherwise; when it is, the log line's scaffolding time covers both builds.
 
-WHAT HUMAN DATA MAY AND MAY NOT ANSWER (hlp_v3/running.md, the standing objective)
-    Human episodes have no true coefficients, so nothing here is a recovery claim. What Test 4
-    asks is: rolled out from its fitted coefficients, how well does each variant's driver
+WHAT HUMAN DATA MAY AND MAY NOT ANSWER
+    Human episodes have no true coefficients, so nothing here is a recovery claim. The question
+    asked of them is: rolled out from its fitted coefficients, how well does each variant's driver
     reproduce the HUMAN'S collisions, lane changes, median speed and the two evasive-driving
     shares? That is `estimation/validate.py`'s question, and this script only produces the
     fit file it reads. The MODEL-COMPARISON question -- which variant earns its parameters --
@@ -44,10 +43,10 @@ OUTPUT: one `fit_variant_<name>.csv` per variant
     `<coef>_q50` / `_q05` / `_q95` / `_edge_mass` for the interval and railing read-outs,
     BLANK for a pinned coefficient because no posterior was computed over it. The heuristic
     weights are `w_<name>`: POINT estimates at the peak (no interval -- the posterior is
-    described over theta alone, Entry 34), 0 for a weight the variant pins, and blank for a
+    described over theta alone), 0 for a weight the variant pins, and blank for a
     variant with no heuristics at all so one reader handles every file.
 
-    `logL_mean` and `logL_mode` (Entry 24) are the episode log-likelihood at the vector
+    `logL_mean` and `logL_mode` are the episode log-likelihood at the vector
     `validate.py` will roll out (theta means, weights at the peak) and at the raw peak. The
     peak value is the MAXIMUM likelihood, so it is the one BIC is defined on.
 
@@ -129,7 +128,7 @@ def fit_variant(
 
     The MODE is fitted over every free coefficient (theta and weights together for a
     heuristic variant) while the posterior box stays over the free THETA with the weights
-    pinned at the values the mode found (implementation.md Entry 34). Two reasons, and the
+    pinned at the values the mode found. Two reasons, and the
     second is binding: an 8-dimensional lattice is 6,561 evaluations instead of 81, and
     describing the weights' uncertainty is a design question nobody has settled. So theta's
     intervals are CONDITIONAL on the weights, and the weights come back as point estimates.
@@ -166,14 +165,14 @@ def fit_variant(
         start = None if full is None else np.clip(variant.start_from(full), lo, hi)
         if variant.uses_heuristics:
             # | The joint fit takes a smaller step and more of them, and is retried smaller
-            # | still if it does not move at all -- that is where the stall was MEASURED
-            # | (Entry 34). A rescued episode is still flagged; see the caller.
+            # | still if it does not move at all -- that is where the stall was MEASURED.
+            # | A rescued episode is still flagged; see the caller.
             return fit_mode_with_retry(ctx, lo, hi, start=start, lr=DEFAULT_LR_JOINT,
                                        max_iters=DEFAULT_MAX_ITERS_JOINT)
         return fit_mode(ctx, lo, hi, start=start)
 
     # | One ascent per start; the best log-likelihood wins. The first start is the default
-    # | one, so with no alternatives this is exactly the single ascent it always was.
+    # | one, so with no alternatives this is exactly a single ascent.
     mode_free, info = ascend(start_full)
     info = dict(info, start=start_label, attempts_by_start={start_label: info["logL"]})
     for label, full in alternative_starts:
@@ -211,16 +210,16 @@ def boundary_coefficients(variant: FitVariant, info: dict[str, Any]) -> tuple[st
     alone cannot tell them apart (fit_gradient.fit_mode, at its return):
 
     - a STALL: the step overshot and never recovered. The row is its start, NOT an estimate.
-      MEASURED in Entry 34, where the weights stayed at exactly the zeros they began at.
+      MEASURED: the weights stayed at exactly the zeros they began at.
     - a BOUNDARY OPTIMUM: the start was a smaller model's solution, and every coefficient
       this variant adds to it (:meth:`FitVariant.added_over`) sits at a bound of the box, so
       no move inside the box improves on it. The row IS the estimate and ties the smaller
-      model's likelihood. MEASURED in Entry 35 addendum 3: all ten no-progress B fits
+      model's likelihood. MEASURED: all ten no-progress B fits
       started from C with cognitive cost at its lower bound 0.
 
     The second case needs a bound to sit on. A heuristic weight's box is symmetric about 0,
     so a weight started at 0 is never at a bound, and a heuristic variant's no-progress fit
-    always reads as a stall here, which is Entry 34's case.
+    always reads as a stall here, which is the measured weight stall above.
 
     :param variant: The fitted variant.
     :type variant: FitVariant
@@ -344,21 +343,19 @@ class VariantSink:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.done: dict[tuple[str, int], np.ndarray] = {}
-        # | Resume safety, two checks (independent review, 2026-09-23). The header is written
-        # | only when the file is ABSENT OR EMPTY -- keying it on "no rows yet" appended a
-        # | second header to a file a killed run had left header-only, and the third run then
-        # | read that header as a row and crashed on int("game_index"). And an existing
-        # | header must equal FIELDS: appending 42-column rows under a pre-variant 27-column
-        # | header would land every value under the wrong name, which validate.py reads
-        # | silently.
+        # | Resume safety, two checks. The header is written only when the file is ABSENT OR
+        # | EMPTY: keying it on "no rows yet" would append a second header to a file a killed
+        # | run left header-only, and the next run would read that header as a row and crash
+        # | on int("game_index"). And an existing header must equal FIELDS: appending rows
+        # | under a different column layout would land every value under the wrong name, which
+        # | validate.py reads silently.
         has_rows = path.exists() and path.stat().st_size > 0
         if has_rows:
             with io.open(path, encoding="utf-8") as fh:
                 reader = csv.DictReader(fh)
                 if reader.fieldnames is not None and list(reader.fieldnames) != FIELDS:
                     raise ValueError(
-                        f"{path} has a different column layout from this script's FIELDS; it "
-                        f"was written by another version (the pre-variant human_fits.csv?). "
+                        f"{path} has a different column layout from this script's FIELDS. "
                         f"Point --results-dir at a fresh directory rather than appending to it")
                 for r in reader:
                     self.done[(r["subject_id"], int(r["game_index"]))] = full_vector_from_row(r)
@@ -430,14 +427,14 @@ def summarize_run(sinks: dict[str, VariantSink]) -> None:
             log(f"    ^^ the {sink.n_boundary} boundary fits ARE usable. Each started from a "
                 f"smaller model's solution with every coefficient it adds at a bound, so no "
                 f"move inside the box improves on it: the row is the estimate and ties the "
-                f"smaller model's likelihood. A smaller step would not change it (Entry 35 "
-                f"addendum 3: B started from C with cognitive cost at 0).")
+                f"smaller model's likelihood. A smaller step would not change it (as when "
+                f"B started from C with cognitive cost at 0).")
         if n_stalled:
             log(f"    ^^ THE {n_stalled} STALLED FITS ARE NOT USABLE. Their coefficients are the "
                 "starting values, not estimates. Lower the learning rate "
                 "(fit_gradient.DEFAULT_LR_JOINT for the joint fit) and re-run them; the "
                 "`no_progress` column marks which, and the per-episode log line says which "
-                "kind each one is. MEASURED precedent: implementation.md Entry 34, where "
+                "kind each one is. MEASURED precedent: "
                 "lr=0.08 stalled 8 of 21 joint fits at exactly w=0 and lr=0.02 stalled none.")
 
 
@@ -550,7 +547,7 @@ def main() -> None:
                 warm_start = info["start"]
                 # | Score the two point summaries actually used downstream under the SAME
                 # | model the fit used (weights included): validate.py rolls out the mean;
-                # | BIC reads the peak. ~0.15 s each, negligible beside the fit (Entry 24).
+                # | BIC reads the peak. One likelihood evaluation each, negligible beside the fit.
                 logl_mean = log_likelihood(stack, inp_, rollout_vector(variant, est, full_mode))
                 logl_mode = log_likelihood(stack, inp_, full_mode)
                 row = make_row(key, ep.num_steps, variant, est, info, full_mode,
@@ -577,13 +574,12 @@ def main() -> None:
                     log(f"    NOTE: no step improved on {warm_start}'s solution, and every "
                         f"coefficient {variant.name} adds to it ({', '.join(boundary)}) sits at "
                         f"a bound: that solution is this variant's optimum, on the boundary. "
-                        f"The row IS an estimate and ties {warm_start}'s likelihood "
-                        f"(Entry 35 addendum 3).")
+                        f"The row IS an estimate and ties {warm_start}'s likelihood.")
                 elif info["no_progress"]:
                     log(f"    WARNING: the ascent never improved on its starting point "
                         f"({info['iters']} iterations, gain {info['improvement']:+.4f}). The "
                         f"coefficients reported are the ones it started with -- NOT an "
-                        f"estimate (Entry 34's step-size stall). Re-fit at a smaller lr.")
+                        f"estimate (a step-size stall). Re-fit at a smaller lr.")
             except Exception as exc:                 # noqa: BLE001 - long-run isolation
                 sinks[variant.name].n_failed += 1
                 log(f"    {variant.name} FAILED: {type(exc).__name__}: {exc}\n"

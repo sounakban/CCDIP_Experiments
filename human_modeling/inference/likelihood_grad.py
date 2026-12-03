@@ -1,28 +1,27 @@
 """
 likelihood_grad.py — the episode log-likelihood as ONE differentiable torch function of θ.
 
-This is the port hlp_v4 Entry 5 describes: the chain theta -> policy -> log rho
--> forward recursion -> scalar, with the autograd graph intact end to end. Both ends already
-existed (the policy carries gradients behind ``grad_enabled=True``; the recursion is
-``hlp_v3/inference_torch.py`` with verified gradients); the one link rebuilt here is the
-``log rho`` bucket assembly, whose original drops the graph at ``.cpu().numpy()``
-(``hlp_v3/model/choice.py`` lines 242 and 297).
+It builds the chain theta -> policy -> log rho
+-> forward recursion -> scalar, with the autograd graph intact end to end. Both ends carry
+gradients elsewhere (the policy behind ``grad_enabled=True``; the recursion is
+``inference_torch.py`` with verified gradients); the one link built here is the ``log rho``
+bucket assembly, because the numpy version (``ChoiceModel.log_rho`` in ``model/choice.py``)
+drops the graph at ``.cpu().numpy()``.
 
 DESIGN RULES THIS FILE FOLLOWS
   1. **Mirror the numpy path operation for operation.** The correctness gate is agreement
-     with ``hlp_v3.posterior.likelihood.log_likelihood`` on real episodes, and it is only a
+     with ``posterior.likelihood.log_likelihood`` on real episodes, and it is only a
      tight gate if both paths do the same arithmetic in the same precision: policy math in
      float32, cast to float64 at exactly the point the numpy path calls
      ``.astype(np.float64)``, recursion in float64.
   2. **Heuristics are optional, and off by default.** A 4-vector means theta only, with every
-     heuristic weight pinned to 0, which is bit-identical to the version of this file that
-     could not represent them at all (gated: ``tests/test_heuristic_fitting.py``). An
-     8-vector appends the weights in ``HEURISTIC_NAMES`` order and makes them fitted
-     parameters alongside theta (implementation.md Entry 34). Production readout up to that
-     entry was variant B (``B_no_heuristics``, winning 230/230 episodes on BIC), so the
-     4-vector path remains the default everywhere and nothing silently gains heuristics.
-  3. **Import from no other inference version.** This package is self-contained (CONTEXT.md):
-     V3 is the production package V4 builds on and must beat; V1/V2 stay untouched.
+     heuristic weight pinned to 0, and gives exactly the likelihood of an 8-vector with zero
+     weights (gated: ``tests/test_heuristic_fitting.py``). An 8-vector appends the weights in
+     ``HEURISTIC_NAMES`` order and makes them fitted parameters alongside theta. The 4-vector
+     path is the default everywhere, matching the default variant ``B_no_heuristics``, so
+     nothing silently gains heuristics.
+  3. **Import nothing else from ``human_modeling``.** This package is self-contained
+     (CONTEXT.md).
 
 Public API: :func:`theta6_tensor`, :func:`log_rho_torch`, :class:`EpisodeGradContext`.
 
@@ -51,7 +50,7 @@ from human_modeling.inference.model.choice import (HEURISTIC_NAMES,
                                                       _contrib_cars_in_goal_path_all_goals,
                                                       _contrib_lead_vehicle_inverse_ttc,
                                                       _value_vehicle_distance)
-from modules.base_models.SSP.hlp_policy import hlp_all_goals_and_mask_logits
+from modules.hierarchical_model.SSP.hlp_policy import hlp_all_goals_and_mask_logits
 
 NEG_INF = float("-inf")
 
@@ -60,10 +59,10 @@ def split_fit_vector(vec: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | No
     """
     Split a fitted vector into theta and, when present, the heuristic weights.
 
-    Accepting both lengths is what keeps every existing 4-vector caller working unchanged
-    while the 8-vector form turns the heuristics on. The two must stay one vector rather than
+    Accepting both lengths lets a 4-vector run the theta-only model while the 8-vector form
+    turns the heuristics on. The two must stay one vector rather than
     two arguments, because the estimator optimises a single normalized coordinate array and
-    its box projection has to cover the weights as well (implementation.md Entry 34).
+    its box projection has to cover the weights as well.
 
     :param vec: ``(4,)`` theta only, or ``(8,)`` theta followed by the weights in
         :data:`HEURISTIC_NAMES` order.
@@ -88,7 +87,7 @@ def heuristic_features(stack: Any, inputs: Any) -> dict[int, torch.Tensor]:
     The four features read the observation and the candidate mask only -- never theta, never
     the weights -- so they are built once and reused by every evaluation, exactly as the
     emission tables are. That is what makes the extra four fitted dimensions nearly free
-    (MEASURED 1.07x a theta-only gradient, implementation.md Entry 33).
+    (MEASURED 1.07x a theta-only gradient).
 
     Stages: 1. query the policy once, with gradients OFF, for the goal offsets the goal-path
     heuristic needs; 2. gather the per-slot car rows; 3. per ``n_valid`` bucket, enumerate the
@@ -175,15 +174,15 @@ def log_rho_torch(stack: Any, inputs: Any, theta4: torch.Tensor,
     Per-step choice tables ``log ρ_t`` as float64 tensors carrying a gradient to θ.
 
     A line-for-line mirror of ``ChoiceModel.log_rho``'s bucket math (construals active) and
-    of its full-visibility branch (one column per step, chosen by ``inputs.full_visibility``;
-    implementation.md Entry 36), with two deliberate differences: the policy runs under ``grad_enabled=True`` with a
+    of its full-visibility branch (one column per step, chosen by ``inputs.full_visibility``),
+    with two deliberate differences: the policy runs under ``grad_enabled=True`` with a
     ``theta_tensor`` built from ``theta4``, and the final tables stay on the device as float64
     tensors instead of leaving through ``.cpu().numpy()`` — which is the single point where
-    the original drops the graph.
+    the numpy version drops the graph.
 
-    :param stack: Loaded models and metadata (``hlp_v3`` ModelStack).
+    :param stack: Loaded models and metadata (``posterior.likelihood.ModelStack``).
     :type stack: Any
-    :param inputs: Prepared episode (``hlp_v3`` EpisodeInputs).
+    :param inputs: Prepared episode (``posterior.likelihood.EpisodeInputs``).
     :type inputs: Any
     :param theta4: ``(4,)`` coefficients in ``THETA_NAMES`` order, or ``(8,)`` with the
         heuristic weights appended, on any device; ``requires_grad=True`` for a gradient.
@@ -243,7 +242,7 @@ def log_rho_torch(stack: Any, inputs: Any, theta4: torch.Tensor,
         masks = torch.as_tensor(
             (mask_ints[:, None] >> np.arange(kernel.K)[None, :]) & 1,
             dtype=torch.float32, device=dev)                  # (M, K)
-        # | Same chunk cap as the original: bounds the (B, G, M, K) intermediate, which
+        # | Same chunk cap as the numpy version: bounds the (B, G, M, K) intermediate, which
         # | matters MORE here because retained activations multiply it for the backward.
         cap = 64_000_000 if dev.type == "cuda" else 4_000_000
         chunk = max(1, cap // max(1, kernel.G * m_t * kernel.K))
@@ -261,7 +260,7 @@ def log_rho_torch(stack: Any, inputs: Any, theta4: torch.Tensor,
             if w4 is not None:
                 # | The heuristic term. The features are constants here, so this is the
                 # | ONLY place the weights enter and d u / d w is just the feature — which
-                # | is why the extra four dimensions cost almost nothing (Entry 33).
+                # | is why the extra four dimensions cost almost nothing.
                 feat = feat_by_bucket[int(nv)][lo_i: lo_i + chunk]   # (B, G, M, H)
                 u = u + torch.einsum("bgmh,h->bgm", feat, w4.to(dev, torch.float32))
             log_pi = u - torch.logsumexp(u, dim=2, keepdim=True)
@@ -285,8 +284,8 @@ class EpisodeGradContext:
     :param inputs: Prepared episode (``prepare_episode`` output).
     :type inputs: Any
     :param with_heuristics: Precompute the heuristic features so 8-vectors can be evaluated.
-        Left False, this context accepts theta-only vectors and costs exactly what it did
-        before the heuristics existed.
+        Left False, this context accepts theta-only vectors and skips the heuristic
+        features' cost.
     :type with_heuristics: bool
     :ivar plan: Reusable transition plan on the policy's device.
     :vartype plan: TorchPlan
@@ -307,7 +306,7 @@ class EpisodeGradContext:
         self._emis = [torch.as_tensor(a, dtype=torch.float64, device=dev)
                       for a in inputs.tables]
         # | theta-free and w-free, so it belongs here with the emission tables rather than
-        # | being rebuilt per evaluation (MEASURED 59 ms once, Entry 33).
+        # | being rebuilt per evaluation.
         self.features = heuristic_features(stack, inputs) if with_heuristics else None
 
     def logL(self, theta4: torch.Tensor) -> torch.Tensor:

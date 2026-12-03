@@ -8,8 +8,8 @@ WHY A SEPARATE VIEW FROM THE PER-EPISODE REGRESSION PLOTS
     own theta. This script instead puts one point per PERSON: that person's own recorded value
     averaged across all their episodes, against the simulated value averaged the same way
     across those same episodes (each episode's simulated value already being the mean of its
-    own 5 rollouts under that episode's own fitted theta -- see run_human_inference.py and
-    estimation/validate.py's `--n-rollouts`). Averaging equal-sized per-episode groups this way
+    own `--n-rollouts` rollouts, 20 in the paper's run, under that episode's own fitted theta --
+    see run_human_inference.py and estimation/validate.py's `--n-rollouts`). Averaging equal-sized per-episode groups this way
     is the same number as averaging every underlying rollout directly, since every episode
     contributes the same rollout count. This answers a different question than the per-episode
     view: not "how well does each individual drive get reproduced" but "does this person's
@@ -46,8 +46,8 @@ from human_modeling.inference.estimation.validate import collision_regression_pl
 METRICS = (("collisions", "human_collisions", "collisions"),
            ("lane_changes", "human_lane_changes_per_1k", "lane_changes_per_1k"),
            ("median_speed", "human_median_speed", "median_speed"),
-           # | [evasive-plots] the two collision-specific shares validate.py now emits; a
-           # | metric absent from an older CSV is skipped rather than failing the run.
+           # | [evasive-plots] the two collision-specific shares validate.py emits; a CSV
+           # | without these columns fails here, so regenerate it with validate.py.
            ("evasive_lane_change_share", "human_evasive_lane_change_share",
             "evasive_lane_change_share"),
            ("car_entry_longitudinal_share", "human_car_entry_longitudinal_share",
@@ -98,7 +98,7 @@ def average_by_person(
 
 
 def main() -> None:
-    """CLI: read one variant's simulated CSV, save the three person-level regression plots."""
+    """CLI: read one variant's simulated CSV, save the five person-level regression plots."""
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--validate-csv", required=True,

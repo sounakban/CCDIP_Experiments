@@ -1,18 +1,11 @@
-"""VENDORED. Lineage: human_modeling/hlp_v2/inputs.py -> hlp_v3 -> here (2026-09-14,
-implementation.md Entry 28). Both earlier packages are retired and deleted; their
-design logs are in human_modeling/version_history.md. This package imports from no
-other inference version and must not start.
+"""inputs.py — human telemetry → per-trajectory-step arrays (role: data input).
 
-inputs.py — human telemetry → per-trajectory-step arrays (role: data input).
+Self-containment note (see CONTEXT.md): this package imports nothing else from
+``human_modeling`` and must not start, so the loader below (HumanEpisode,
+_episode_from_telemetry, load_pilot_episodes) and the array builder
+(build_episode_state_action_arrays) are defined here, not imported.
 
-Self-containment note (see CONTEXT.md): this package imports nothing from any other inference version
-or human_modeling/llp. The loader below is COPIED from
-``human_modeling/llp/scripts/compute_trajectory_loglik.py`` (HumanEpisode,
-_episode_from_telemetry, load_pilot_episodes) and the array builder from
-``human_modeling/inference_aaai/scripts/fit_hierarchical_params.py``
-(build_episode_state_action_arrays), unchanged except for imports/typing style.
-
-Terminology matches implementation.md: a "trajectory step" t is one stored telemetry
+Terminology: a "trajectory step" t is one stored telemetry
 frame; ``s_t`` is the flat observation array row, ``a_t`` the human's action.
 """
 
@@ -47,7 +40,7 @@ class HumanEpisode:
         or None when the source did not carry one. The telemetry keeps a frame on every
         event and otherwise every third step, so recorded frames are NOT evenly spaced in
         time and any per-second quantity needs these to be formed correctly
-        (`estimation/markers.py`, implementation.md Entry 32). Optional and defaulted so
+        (`estimation/markers.py`). Optional and defaulted so
         synthetic episodes, which have no telemetry keys, construct unchanged.
     :type step_indices: np.ndarray | None
     """
@@ -86,8 +79,8 @@ def _episode_from_telemetry(subject_id: str, telemetry: dict[str, Any]) -> Human
     # | The telemetry's own dict keys ARE the simulator step numbers the frames came from
     # | (verified against exp1_filtered.json: keys run 2, 5, 8, ... 2402, 2405, 2406 for a
     # | 1,046-frame episode). Keeping them lets a per-second quantity be formed correctly;
-    # | they were previously discarded here, which left every rate on a frame index whose
-    # | spacing varies with the episode's own event count.
+    # | without them every rate would sit on a frame index whose spacing varies with the
+    # | episode's own event count.
     return HumanEpisode(
         subject_id=subject_id,
         map_base=telemetry["map"]["base"],

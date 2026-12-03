@@ -17,7 +17,9 @@ concepts used by the simulator:
 
 4. Collision and interaction:
     Player-vs-object contact is resolved with axis-aware overlap checks.
-    Objects can either terminate episode (crash) or trigger interaction rewards.
+    Contact is either a collision with a crashable object (penalty, object removed, the
+    episode continues) or an interaction with an interactable one (reward, object removed).
+    Only reaching the goal row ends an episode.
 
 5. Observations:
     Two observation APIs are provided:
@@ -111,7 +113,9 @@ class Obj:
         vx: Lateral velocity component.
         vy: Forward velocity magnitude (toward negative map-y by convention).
         max_v: Object speed cap used by dynamic motion logic.
-        crash: If true, collision ends the episode.
+        crash: If true, contact is a collision: the car is pushed back, the reward is
+            applied and the object removed (unless the post-collision immunity is running);
+            the episode continues.
         reward: Reward added on collision/interaction.
         interactable: If true, collision gives reward without immediate failure.
         sprite: Optional rendering identifier.
@@ -377,8 +381,9 @@ class CarMDP:
             self.obj_kind_names[i] = o.kind
             self.obj_is_dynamic[i] = o.kind in dynamic_objs_list
 
-        # Sign pinning: signs within CONTEXT_DURATION/2 rows of the player are held
-        # at a fixed world-space offset ahead, making them visually static on screen.
+        # Sign pinning: from 12 m (CONTEXT_DURATION//2) before a sign until 26 m (CONTEXT_DELAY
+        # rows) past its original position, the sign is held at a fixed offset ahead of the
+        # player, making it visually static on screen.
         self._sign_pin_half  = CONTEXT_DURATION // 2
         self._sign_pin_trail = CONTEXT_DELAY * TILE_SIZE_M  # metres past sign until context is reached
 
@@ -662,14 +667,14 @@ class CarMDP:
     def _update_sign_pins(self) -> None:
         """Hold contextual signs at a fixed world-space position during their context window.
 
-        Each sign is pinned `_sign_pin_half` rows ahead of the player for the full
-        CONTEXT_DURATION window (CONTEXT_DURATION/2 rows before and after its original Y).
-        This makes the sign appear static in both the RL observation and the rendered view.
-        If two signs would land on the same row, the second is shifted one row further ahead.
+        A sign is pinned 3 m ahead of the player from when the player comes within
+        `_sign_pin_half` (CONTEXT_DURATION//2 = 12) metres of the sign's original Y until the
+        player is `_sign_pin_trail` (CONTEXT_DELAY rows = 26 m) past it. This makes the sign
+        appear static in both the RL observation and the rendered view. If two signs would
+        share a slot, the second is placed 2 m further ahead.
 
-        At pin activation the sign is already at its natural world position, so there is
-        no visual discontinuity. After the window closes the sign stays at its final Y
-        (behind the player) and is naturally out of view.
+        At pin activation the sign jumps from about 12 m ahead to 3 m ahead. After the
+        window closes the sign stays at its final Y (behind the player) and is out of view.
         """
         if len(self._sign_indices) == 0:
             return
@@ -690,7 +695,7 @@ class CarMDP:
         # key prevents the two signs from swapping slots as |diff| crosses midpoint.
         active_local = active_local[np.argsort(-orig_y[active_local])]
 
-        base_pin_y = py - 3      # pin row = 3 rows ahead of player
+        base_pin_y = py - 3      # pin position = 3 m ahead of player
         used_rows: set = set()
         for li in active_local:
             target_y = base_pin_y
@@ -755,7 +760,7 @@ class CarMDP:
                                      0.0, 1.0)
         
         # Asymmetric dynamics: gentle acceleration, stronger proximity braking.
-        accel_rate = 1.5  # tiles/s^2
+        accel_rate = 1.5  # m/s^2
         
         # Brake scale rises as free distance shrinks.
         decel_scale = np.clip((indiv_min_v - self.min_v_stop_dist) / 
@@ -876,7 +881,7 @@ class CarMDP:
             speed_ratio: Fraction of ``max_speed`` expected in practice.
 
         Returns:
-            Estimated completion time in seconds.
+            Estimated number of frames (simulator steps) to travel from the current y to y = 0.
         """
         min_duration = self.player.y / (self.max_speed * self.dt)
         return min_duration / speed_ratio

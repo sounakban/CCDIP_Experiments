@@ -110,7 +110,7 @@ class CarDrivingEnv(gym.Env):
         plr_start_y = None
         if self.plr_start_y_arg is not None and self.reset_count >= 2:
             # | Apply the requested start position for this episode only, then clear it so
-            # | subsequent resets revert to the default start (top of map).
+            # | subsequent resets revert to the default start (the start row near the bottom of the map).
             # | reset_count >= 2 skips the __init__ call to _reset_world() (reset_count == 1)
             # | so the stagger takes effect on the first external envs.reset() call instead.
             plr_start_y = min(map["plr_y"], 17 + (self.plr_start_y_arg * len(map["base"])))     # 17 buffer rows in map
@@ -212,7 +212,7 @@ class CarDrivingEnv(gym.Env):
 
     def reward_sparse1(self, reward, info, terminated, truncated):
         """
-        Simple sprase reward function, which rewards goal reaching, crashing and timing out
+        Sparse reward: -1 on a collision step, -1 on truncation, 0 otherwise (including the goal)
         (Set gamma to very high values since end-of-episode reward is important, gamma = 0.9997)
 
         :param reward: Base reward from MDP step (only its sign is used)
@@ -227,11 +227,11 @@ class CarDrivingEnv(gym.Env):
         if terminated and reward > 0:
             return 0.0
         elif  reward < 0 and any(e in info.get('event', '') for e in ['crash','interact']):
-            # | If terminated from crashing, cause large penalty (ignore crasing reward multiplier)
+            # | A collision costs -1 (the crash does not end the episode; the MDP's own crash
+            # | reward magnitude is ignored)
             return -1.0
         elif truncated:
-            # | Massive penalty for not reaching goal in time
-            # | This makes timing out much worse than occasional crashes
+            # | Running out of steps before the goal also costs -1, the same as one collision
             return -1.0
 
         return 0.0  # Disable MDP and event-based rewards
@@ -243,19 +243,20 @@ class CarDrivingEnv(gym.Env):
                                 object_hidden_size=128,
                                 ) -> Callable:
         """
-        Returns a torch network with three single-layer encoders for ego state, tiles, and objects.
+        Returns a factory ``obs_encoder(device)`` that builds a MultiEncoder for ego state, tiles, and objects.
 
-        The network takes a flattened observation and splits it into three parts:
+        The encoder takes a flattened observation and splits it into three parts:
         - Ego state: first 7 features (1 observation * 7 features)
         - Tile observations: next (tile_obs_size * 7) features
         - Object observations: remaining features
 
-        Each part is encoded separately with a single linear layer and concatenated.
+        Each part is encoded by its own two-layer MLP (Linear-ReLU-Linear) applied per entity;
+        tile and object encodings are max-pooled over entities, and the three are concatenated.
 
         :param ego_hidden_size: Hidden layer size for ego encoder
         :param tile_hidden_size: Hidden layer size for tile encoder
         :param object_hidden_size: Hidden layer size for object encoder
-        :return: A torch Module that encodes observations
+        :return: A factory that takes a device and returns the MultiEncoder
         """
 
         def obs_encoder(device=None) -> MultiEncoder:
@@ -289,8 +290,9 @@ def preprocess_obs(
 ) -> torch.Tensor:
     """Normalize and one-hot expand a raw flat observation, without encoding or pooling.
 
-    Extracted from MultiEncoder.forward() steps 1-3 for use by the HLP, which
-    needs the preprocessed observation as direct input rather than a pooled encoding.
+    Shared by MultiEncoder.forward (the SP's encoder) and the SSP, which needs the
+    preprocessed observation as direct input rather than a pooled encoding. The input
+    tensor is left untouched: the normalisation is applied to a clone.
 
     Args:
         obs_flat:      (..., OBS_SIZE * OBS_FEATURES) raw flat observation tensor.
@@ -355,7 +357,7 @@ class MultiEncoder(nn.Module):
 
         ef = self.expanded_features
 
-        # | Per-entity 2-layer MLPs with LayerNorm; applied independently to each entity
+        # | Per-entity 2-layer MLPs (no normalization layer); applied independently to each entity
         self.ego_encoder = nn.Sequential(
             nn.Linear(ef, ego_hidden),
             nn.ReLU(),
@@ -388,23 +390,11 @@ class MultiEncoder(nn.Module):
         elif obs.ndim > 2:
             obs = obs.reshape(-1, obs.shape[-1])
 
-        # | 1. Reshape to (batch, N_entities, 7)
-        obs = obs.view(obs.shape[0], -1, 7)
-
-        # | 2. Normalization on GPU
-        obs[..., 0] /= self.visible_width
-        obs[:, 1:, 1] /= self.visible_height
-        obs[..., 2:4] /= self.max_speed
-
-        if ego_pos_reset:
-            obs[:, 0, 0] = 0.0
-            obs[:, 0, 1] = 0.0
-
-        # | 3. One-hot expansion: (batch, N_entities, expanded_features)
-        base_feats = obs[..., :6]
-        ids = obs[..., 6].long()
-        one_hot = torch.nn.functional.one_hot(ids, num_classes=self.num_classes).float()
-        obs = torch.cat([base_feats, one_hot], dim=-1)
+        # | 1-3. Normalise and one-hot expand through preprocess_obs (the SSP uses the same
+        # |      function on its own input), then view as (batch, N_entities, expanded_features)
+        obs = preprocess_obs(obs, self.visible_width, self.visible_height, self.max_speed,
+                             self.num_classes, ego_pos_reset)
+        obs = obs.view(obs.shape[0], -1, self.expanded_features)
 
         # | 4. Split along entity dimension
         ego_obs    = obs[:, 0, :]                               # (batch, ef)
@@ -434,8 +424,8 @@ class MultiEncoder(nn.Module):
 
 
 #############################################################
-# Gymnasium registration for PsychDrive environments.       #
-# Import this module (or PsychDrive) before calling GymEnv. #
+# Gymnasium registration for drive_env environments.        #
+# Import this module (or drive_env) before calling GymEnv.  #
 #############################################################
 
 def register_envs() -> None:

@@ -1,8 +1,8 @@
 """
-Checkpoint-free gates on `estimation/validate.py`'s resume bookkeeping and row parsing
-(Entry 35 addendum 2): rows already on disk are recognised by the fit file's identity, the
-seed a task carries follows the fit-file INDEX rather than the position in the pending list,
-and the weight columns are read under their `w_<name>` spelling only.
+Checkpoint-free gates on `estimation/validate.py`'s resume bookkeeping and row parsing:
+rows already on disk are recognised by the fit file's identity, the seed a task carries
+follows the fit-file INDEX rather than the position in the pending list, and the weight
+columns are read under their `w_<name>` spelling only.
 """
 
 from __future__ import annotations

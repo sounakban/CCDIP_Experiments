@@ -1,9 +1,4 @@
-"""VENDORED. Lineage: human_modeling/hlp_v2/model/choice.py -> hlp_v3 -> here (2026-09-14,
-implementation.md Entry 28). Both earlier packages are retired and deleted; their
-design logs are in human_modeling/version_history.md. This package imports from no
-other inference version and must not start.
-
-choice.py — ρ_t(τ): subtask choice probabilities. θ and w enter the model ONLY here.
+"""choice.py — ρ_t(τ): subtask choice probabilities. θ and w enter the model ONLY here.
 
 For every trajectory step t and subtask τ = (g, m) ∈ Τ_t:
 
@@ -11,14 +6,14 @@ For every trajectory step t and subtask τ = (g, m) ∈ Τ_t:
 
 where P(g) is the HLP's goal softmax over all G candidates and π_select is the
 heuristic-reweighted construal choice: softmax over Τ_t's masks of
-``U_beh(m|g) + U_heur(m, g; w)`` (implementation.md §2).
+``U_beh(m|g) + U_heur(m, g; w)``.
 
-Self-containment note (see CONTEXT.md): the Torch heuristic registry below —
+Self-containment note (see CONTEXT.md): the package imports nothing else from
+``human_modeling`` and must not start, so the Torch heuristic registry below —
 ``_contrib_lead_vehicle_inverse_ttc``, ``_contrib_cars_in_goal_path`` (+ its all-goals
 variant), ``_value_vehicle_distance``, ``_apply_additive``, ``_apply_reduction`` and the
-column constants — is COPIED from
-``human_modeling/inference_aaai/utils/heuristic_hierarchical_likelihood_model.py`` unchanged.
-The HLP network query is imported from ``modules/base_models`` (allowed).
+column constants — is defined here, not imported.
+The HLP network query is imported from ``modules/hierarchical_model`` (allowed).
 """
 
 from __future__ import annotations
@@ -31,7 +26,7 @@ import torch
 import torch.nn.functional as F
 
 from drive_env.core.config import TILE_SIZE_M
-from modules.base_models.SSP.hlp_policy import (
+from modules.hierarchical_model.SSP.hlp_policy import (
     hlp_all_goals_and_mask_logits,
     load_hlp_policy,
 )
@@ -49,25 +44,27 @@ HEURISTIC_NAMES: tuple[str, ...] = (
     "closest_vehicle_distance", "mean_vehicle_distance",
 )
 
-# 4 named HLP coefficients fit by hlp_v2 (implementation.md §9); the two flag terms stay 0.
+# The 4 named HLP coefficients that are fitted; the two flag terms stay 0.
 THETA_NAMES: tuple[str, ...] = (
     "hlp_collision_penalty", "hlp_cognitive_cost_coef",
     "hlp_goal_proximity_cost_coef", "hlp_goal_flag_dist_penalty",
 )
 
 # The fitted vector when the heuristics are active: theta first, then the weights. A
-# 4-vector everywhere means theta only, with every weight pinned to 0 (implementation.md
-# Entry 34).
+# 4-vector everywhere means theta only, with every weight pinned to 0.
 FIT_NAMES: tuple[str, ...] = THETA_NAMES + HEURISTIC_NAMES
 
-# | Symmetric |w| bound per heuristic, MEASURED on checkpoint 310553 and adopted 2026-09-22
-# | (implementation.md Entry 33). The rule: give the heuristics TOGETHER enough authority to
+# | Symmetric |w| bound per heuristic, MEASURED on the committed checkpoint (run 310553).
+# | The rule: give the heuristics TOGETHER enough authority to
 # | reach halfway from the policy's best construal to its worst, split equally between them,
 # | and take the weight that buys that share in three quarters of decisions. These live in
-# | code rather than in the calibrator's JSON because that output lands in the gitignored
-# | `results/`, so a fresh checkout would otherwise have no bounds at all. Re-derive with
+# | code rather than in the calibrator's JSON because the calibrator writes its JSON only where
+# | `--output-json` points and nothing reads it back, so a fresh checkout would otherwise have
+# | no bounds at all. Re-derive with
 # | `scripts/calibrate_heuristic_bounds.py` if the CHECKPOINT changes -- the scale is a
-# | property of its mask head, not of theta.
+# | property of its mask head, not of theta. A CPU rerun of the calibrator on this same
+# | checkpoint lands 1-1.5% lower (7.790 / 5.318 / 0.658 / 0.658): same decisions
+# | and feature swings, a 2% smaller utility spread. The fits used these values; keep them.
 HEURISTIC_BOUNDS: dict[str, float] = {
     "lead_vehicle_inverse_ttc": 7.880,
     "cars_in_goal_path": 5.396,
@@ -77,7 +74,7 @@ HEURISTIC_BOUNDS: dict[str, float] = {
 
 
 # --------------------------------------------------------------------------------------
-# Heuristic registry (copied; see module docstring for origin)
+# Heuristic registry (defined here, not imported; see module docstring)
 # --------------------------------------------------------------------------------------
 
 def _contrib_lead_vehicle_inverse_ttc(
@@ -243,7 +240,7 @@ class ChoiceModel:
         :param w: Heuristic weights, keys ⊆ :data:`HEURISTIC_NAMES` (missing → 0).
         :type w: dict[str, float]
         :param full_visibility: If True, the construal axis collapses to the all-ones
-            mask (variant C): each table is ``(G, 1)`` and π_select ≡ 1.
+            mask (variant ``C_full_visibility``): each table is ``(G, 1)`` and π_select ≡ 1.
         :type full_visibility: bool
         :return: Per-step tables ``log ρ_t`` of shape ``(G, M_t)``.
         :rtype: list[np.ndarray]
@@ -253,8 +250,8 @@ class ChoiceModel:
         st = torch.as_tensor(s, dtype=torch.float32, device=dev)
         q = hlp_all_goals_and_mask_logits(self.agent, self.meta, st, dict(theta))
         # Stay on the DEVICE through the bucket math below and copy back only the finished
-        # (G, M) tables. Doing it on CPU cost ~35 ms/evaluation (11% of a CMA evaluation)
-        # while the GPU idled — profiled 2026-08-12; the intermediates are small (the
+        # (G, M) tables. Doing it on the CPU is slower and leaves the GPU idle (profiled);
+        # the intermediates are small (the
         # (B, G, M, K) chunk cap is ~4M elements = 16 MB in float32).
         goal_logp = q["goal_logp"]                           # (N, G)
         mask_logits = q["mask_logits"]                       # (N, G, K)

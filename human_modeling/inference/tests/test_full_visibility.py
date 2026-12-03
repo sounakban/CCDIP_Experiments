@@ -1,5 +1,5 @@
 """
-Gates on the full-visibility model (implementation.md Entry 36).
+Gates on the full-visibility model.
 
 The full-visibility model, `C_full_visibility`, is the no-cognitive-cost model with every car
 slot the network observes forced visible, so it makes no attention choice. Its likelihood
@@ -56,10 +56,10 @@ N_STEPS = 120
 # | penalty), inside their trained ranges; the same theta the other gate files use.
 FREE_THETA = np.array([6.94, 3.49, 0.30])
 
-# | MEASURED 0.000e+00 on this fixture and on the whole first episode, local CPU, 2026-11-10
-# | (implementation.md Entry 36). The bar is the one the heuristic-path equality gate uses
+# | MEASURED 0.000e+00 on this fixture and on the whole first episode, local CPU.
+# | The bar is the one the heuristic-path equality gate uses
 # | (test_heuristic_fitting.EQUALITY_BAR), loose enough not to fail on another GPU's float32
-# | rounding -- this suite gates the cluster fit -- and still far below a porting mistake.
+# | rounding -- this suite gates the cluster fit -- and still far below a real path mismatch.
 EQUALITY_BAR = 1e-6
 
 # | A constant added to every entry of one step's emission table multiplies every path's
@@ -71,11 +71,11 @@ TABLE_SHIFT_NATS = 0.5
 MIN_MODEL_GAP_NATS = 1e-3
 
 # | Central-difference steps, as in test_heuristic_fitting.py, and a mixed tolerance set from
-# | a MEASUREMENT on this fixture (2026-11-10, local CPU). Theta enters the network in
+# | a MEASUREMENT on this fixture (local CPU). Theta enters the network in
 # | float32, so a 1e-7 nudge of a coefficient leaves the likelihood exactly unchanged, and the
 # | best central difference misses a CORRECT gradient by 0.06-0.18% of its size -- on the
 # | ordinary model too, whose gradient path is the established one. The 0.1% relative bar the
-# | heuristic-weight gate uses (the weights never pass through the network) failed that
+# | heuristic-weight gate uses (the weights never pass through the network) fails that
 # | known-good path, so the bar here is 0.5%, and the ordinary model is checked beside the
 # | full-visibility one as the known-good arm.
 FD_STEPS = (1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4)
@@ -126,7 +126,7 @@ class TestDefinition(unittest.TestCase):
         FitVariant("ok", "ok", free_theta=THETA_NAMES, full_visibility=True)   # no raise
 
     def test_the_attention_choosing_list(self):
-        # | The list the ordinary-only scripts offer (independent review, 2026-11-10).
+        # | The list the ordinary-only scripts offer.
         self.assertEqual(ATTENTION_CHOOSING_VARIANTS, FIT_ORDER[:-1])
 
 

@@ -1,4 +1,4 @@
-"""PsychDrive package.
+"""drive_env package.
 
 Importing this package registers Gymnasium environments.
 """

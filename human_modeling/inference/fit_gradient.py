@@ -1,17 +1,17 @@
 """
-fit_gradient.py — V4's estimator: exact-gradient ascent to the mode, then a small local
-lattice for the posterior.
+fit_gradient.py — the package's estimator: exact-gradient ascent to the mode, then a small
+local lattice for the posterior.
 
-WHY THIS SHAPE (Entry 2's ranking, now with Entry 7's measurements behind it)
-    The gradient does the FINDING: ascent needs tens of iterations, not the 1,552-5,440
-    lattice evaluations production spends today, and each step's gradient is EXACT — the
-    likelihood is deterministic (bit-identical across evaluations, measured) and autodiff
-    has no probing step, so a zero gradient is a real stationary point.
+WHY THIS SHAPE
+    The gradient does the FINDING: ascent needs tens of iterations, where a lattice search
+    over the whole trained range needs 1,552-5,440 evaluations, and each step's gradient is
+    EXACT — the likelihood is deterministic (bit-identical across evaluations, measured) and
+    autodiff has no probing step, so a zero gradient is a real stationary point.
 
     The lattice does the DESCRIBING: an n=3 box around the mode is 81 points, and its
     boundary behaviour is the only one already validated on this problem — mass piles into
     edge cells and is reported honestly, which matters because 100% of human episodes rail.
-    The posterior machinery (summarize, intervals) is reused from hlp_v3 unchanged.
+    The posterior machinery (summarize, intervals) is reused unchanged from posterior/.
 
 THE POSTERIOR BOX: FIXED OR FROM CURVATURE
     The 81-point lattice is placed in a box around the mode. A fixed box (0.10 of each range)
@@ -28,8 +28,8 @@ THE POSTERIOR BOX: FIXED OR FROM CURVATURE
     behavioural comparison: it is NOT used here for the box clip, to keep that one meaning.
     The clips are the "narrowest allowed" and "widest allowed" box.
 
-    BOX_HALF_MIN and BOX_HALF_MAX were chosen, then MEASURED to be nearly inert -- see
-    implementation.md Entry 10c. Sizing the box does not fix coverage on this problem.
+    BOX_HALF_MIN and BOX_HALF_MAX are MEASURED to be nearly inert (numbers at BOX_N_SD
+    below). Sizing the box does not fix coverage on this problem.
 
 Public API: :func:`fit_mode`, :func:`fit_posterior`, :func:`hessian_diag`,
 :func:`curvature_half_widths`.
@@ -65,18 +65,18 @@ DEFAULT_PATIENCE  = 5
 DEFAULT_LR        = 0.08     # in normalized [0,1] coordinates; Adam rescales per-axis
 
 # | Most numpy evaluations the posterior lattice may cost for one episode. 81 (3 per axis
-# | over 4 coefficients) takes ~15 s and is the sizing this stage was built for; the cap
+# | over 4 coefficients) is the sizing this stage is designed for; the cap
 # | leaves headroom for a finer theta lattice while refusing the 6,561 points that 3 per
 # | axis over 8 coefficients would silently become (see :func:`_guard_lattice_size`).
 MAX_LATTICE_POINTS = 1024
 
-# | Settings for the JOINT (theta + heuristic weight) fit. The defaults above were tuned when
-# | every fitted axis was a theta range; a weight axis spans 2 * bound, and because the step
+# | Settings for the JOINT (theta + heuristic weight) fit. The defaults above are tuned for
+# | theta axes; a weight axis spans 2 * bound, and because the step
 # | is taken in NORMALIZED coordinates, DEFAULT_LR moves 1.26 units along
 # | `lead_vehicle_inverse_ttc` on the first step -- far enough to overshoot, after which five
-# | non-improving steps end the run at exactly w = 0. MEASURED (implementation.md Entry 34),
-# | on two episodes that stalled at 0.08: at 0.04 one gained +0.50 and stopped after 8
-# | iterations; at 0.02 it gained +2.09 and was still improving at 60. A smaller step needs
+# | non-improving steps end the run at exactly w = 0. MEASURED on two episodes that stalled
+# | at 0.08: at 0.04 one gained +0.50 and stopped after 8 iterations; at 0.02 it gained
+# | +2.09 and was still improving at 60. A smaller step needs
 # | proportionally more of them, so the cap rises with it.
 DEFAULT_LR_JOINT        = 0.02
 DEFAULT_MAX_ITERS_JOINT = 200
@@ -96,7 +96,7 @@ STALL_LR_FACTOR = 4.0
 # | noise floor (bit-identical evaluations) and far below any posterior width seen.
 FD_STEP_Z    = 0.01
 BOX_N_SD     = 3.0       # +/- this many Laplace standard deviations
-# | MEASURED to be nearly inert (Entry 10c): across n_sd in {2,3,4} and widest-allowed clip
+# | MEASURED to be nearly inert: across n_sd in {2,3,4} and widest-allowed clip
 # | in {0.25, 0.50, 1.00}, coverage moves only 42% -> 50% while the interval grows 56%.
 # | Widening does not fix the coverage failure, because that failure is bias in the CENTRE,
 # | not width. Keep these values; do not tune them expecting calibration to follow.
@@ -210,8 +210,7 @@ def fit_mode(
     # | reporting a coefficient that never moved. It is indistinguishable, from inside one
     # | fit, from a start that was already optimal -- so this is REPORTED, never raised, and
     # | the caller decides. MEASURED: at lr = 0.08 this fired on 8 of 21 joint fits, each
-    # | returning weights of exactly 0 on data generated with substantial ones
-    # | (implementation.md Entry 34).
+    # | returning weights of exactly 0 on data generated with substantial ones.
     improvement = float(best_ll - trace[0]) if trace else 0.0
     no_progress = bool(trace) and improvement <= tol
     return best_theta, {"logL": best_ll, "iters": len(trace), "trace": trace,
@@ -241,7 +240,7 @@ def fit_mode_with_retry(
 
     A stalled ascent is one that never beat its own starting point, which the fit reports as
     ``no_progress``. The cause MEASURED in this package is a step too large for one axis: the
-    first move overshoots and the next few fail to recover (implementation.md Entry 34). That
+    first move overshoots and the next few fail to recover. That
     is exactly the failure a smaller step fixes, and the retry costs almost nothing where it is
     needed -- a stalled run ends after ``patience + 1`` iterations, so it is the cheapest fit
     the estimator ever performs.
@@ -278,8 +277,8 @@ def fit_mode_with_retry(
         attempt_lr = lr / (lr_factor ** attempt)
         theta, info = fit_mode(ctx, lo, hi, lr=attempt_lr, **kwargs)
         # | Keep the attempt with the highest likelihood, not merely the last one: a smaller
-        # | step is not guaranteed to be better, only more likely to move at all (Entry 34
-        # | records one episode where the larger step reached a better optimum).
+        # | step is not guaranteed to be better, only more likely to move at all (one episode
+        # | was measured where the larger step reached a better optimum).
         if best_info is None or info["logL"] > best_info["logL"]:
             best_theta, best_info, best_lr = theta, info, attempt_lr
         if not info["no_progress"]:
@@ -387,7 +386,8 @@ def fit_posterior(
     names: Sequence[str] = THETA_NAMES,
 ) -> dict[str, float]:
     """
-    The posterior: a small lattice around the gradient-found mode, hlp_v3 machinery.
+    The posterior: a small lattice around the gradient-found mode, using the lattice
+    machinery in posterior/.
 
     The lattice is only expensive when it must FIND the peak as well as describe it; at the
     mode, ``3^4 = 81`` points suffice for the moments and intervals. Boundary behaviour is
@@ -408,7 +408,7 @@ def fit_posterior(
         :func:`curvature_half_widths`; the box is clipped to the trained bounds by
         ``build_zoom_grid``, so a mode ON a bound gets an asymmetric box, which is correct.
     :type half: np.ndarray
-    :param n_per_axis: Lattice resolution; 3 gives 81 numpy evaluations (~15 s).
+    :param n_per_axis: Lattice resolution; 3 gives 81 numpy evaluations.
     :type n_per_axis: int
     :param embed: Lattice point -> full coefficient vector, when the lattice spans only some
         coefficients: a model variant whose pinned coefficients are not a trailing block
@@ -439,9 +439,9 @@ def _guard_lattice_size(n_dims: int, n_per_axis: int) -> None:
     """
     Refuse a lattice whose point count has quietly exploded with the dimension.
 
-    The lattice is ``n_per_axis ** n_dims`` numpy evaluations, so the 81 points (~15 s) that
-    describe a 4-coefficient posterior become 6,561 (~18 min PER EPISODE) once the four
-    heuristic weights join the fitted vector. That is a silent 80x cost, not an error, so it
+    The lattice is ``n_per_axis ** n_dims`` numpy evaluations, so the 81 points that
+    describe a 4-coefficient posterior become 6,561 PER EPISODE once the four
+    heuristic weights join the fitted vector. That is a silent 81x cost, not an error, so it
     would otherwise be discovered only by a run that appeared to hang. Fit the mode in the
     full space and describe the posterior over theta alone, or lower ``n_per_axis``.
 
@@ -455,6 +455,6 @@ def _guard_lattice_size(n_dims: int, n_per_axis: int) -> None:
     if n_points > MAX_LATTICE_POINTS:
         raise ValueError(
             f"a {n_per_axis}-per-axis lattice over {n_dims} coefficients is {n_points} "
-            f"numpy evaluations, past the {MAX_LATTICE_POINTS} this stage is sized for "
-            f"(implementation.md Entry 34). Describe the posterior over theta alone, or "
+            f"numpy evaluations, past the {MAX_LATTICE_POINTS} this stage is sized for. "
+            f"Describe the posterior over theta alone, or "
             f"lower n_per_axis.")

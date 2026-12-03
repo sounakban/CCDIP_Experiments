@@ -16,21 +16,21 @@
 #        tail -f ../slurm_output/train_SP_<JOBID>.out
 #   4. The run lands in the clone's gitignored temp/ (see OUT_PATH below):
 #        temp/reproduction/training/SP_reproduction__<date>__<timestamp>/
-#          model_final.pt, hrl_llp_metadata.json, training plots, one rollout video
-#      Pass that directory to train_hlr_hlp.sbatch (LLP_DIR) to train an SSP on it, and copy
-#      it down for the local behavioural comparison against human_modeling/inference/checkpoint.
+#          model_final.pt, hrl_llp_metadata.json, the TensorBoard event file of the training
+#          curves, and hrl_llp_step_<N>.pt every 600 iterations (--save_frequency)
+#      Pass that directory to train_hlr_hlp.sbatch (SP_DIR) to train an SSP on it.
 #
 # SETTINGS
 #   Everything below the PPO block reproduces human_modeling/inference/checkpoint/
 #   hrl_llp_metadata.json (SP run llp_missTerm_varDensity__260814_2313__1786763626): 800M
 #   steps, seed 83, 432 envs x 256 steps, hidden 256, goal range 0.2-12 m, miss penalty 0.3
 #   ending the sub-episode, env-reward coefficient drawn from [0, 1], speed and action-switch
-#   coefficients 0.005 / 0.007, traffic density buffer 1-3, no reaction delay.
+#   coefficients 0.005 / 0.007, traffic density buffer 1-3.
 #   The PPO block (learning rate, annealing, entropy, minibatches) is not in that metadata;
-#   it was CONFIRMED against the original run's full argument table, the "hyperparameters"
-#   text in the TensorBoard event file of its run directory (2026-11-23): every value below
-#   is the original's. A PPO constant equal to the trainer's default (train_llp_PPO.py Args)
-#   is not passed; the default supplies it.
+#   every value below matches the full argument table of the run that produced the
+#   checkpoint, the "hyperparameters" text in the TensorBoard event file of its run
+#   directory. A PPO constant equal to the trainer's default (train_llp_PPO.py Args) is not
+#   passed; the default supplies it.
 # ============================================================================
 #SBATCH --job-name=train_SP
 #SBATCH --nodes=1
@@ -50,9 +50,9 @@ SEED=83
 # --- Where things are: FOUND, never written in ------------------------------------------
 REPO_DIR="${SLURM_SUBMIT_DIR}"
 PROJECT_DIR="$(dirname "${REPO_DIR}")"
-[ -f "${REPO_DIR}/modules/base_models/SP/train_llp_PPO.py" ] \
+[ -f "${REPO_DIR}/modules/hierarchical_model/SP/train_llp_PPO.py" ] \
   || { echo "ERROR: submit this job from the clone's root (got ${REPO_DIR})"; exit 1; }
-mkdir -p "${PROJECT_DIR}/slurm_output" "${REPO_DIR}/${OUT_PATH}"
+mkdir -p "${REPO_DIR}/${OUT_PATH}"   # slurm_output/ must already exist: Slurm opens the log before this runs (NYU_HPC.md, step 1)
 cd "${PROJECT_DIR}"
 echo "=== train SP | job ${SLURM_JOB_ID} | $(date) | $(hostname) | clone ${REPO_DIR} ==="
 
@@ -77,11 +77,8 @@ set -e
 source /ext3/env.sh
 conda activate puffer_env
 cd "${REPO_DIR}"
-nice -n 19 python extras/server_instructions/gpu_heartbeat.py &
-HEARTBEAT_PID=\$!
-trap 'kill \${HEARTBEAT_PID} 2>/dev/null; true' EXIT; trap 'exit 143' TERM INT
 
-python modules/base_models/SP/train_llp_PPO.py \
+python modules/hierarchical_model/SP/train_llp_PPO.py \
   --total_timesteps           ${TOTAL_TIMESTEPS} \
   --seed                      ${SEED} \
   --exp_name                  ${EXP_NAME} \

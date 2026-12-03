@@ -218,7 +218,7 @@ __marimo__/
 
 # Data
 scripts/code_outputs/runs
-modules/base_models/trained_policies
+modules/hierarchical_model/trained_policies
 *.mp4
 scripts/telemetry_test/*
 
@@ -227,7 +227,7 @@ scripts/telemetry_test/*
 # | Names local extensions and paths, so it stays out of the repo per Repo Content Hygiene.
 .ai-tools-setup.md
 
-# | Files cut from the manuscript repo, parked until reproduction is confirmed (2026-11-23)
+# | Local holding area for files that are not part of the repository.
 to_delete/
 
 # | AI-assistant tooling and the machine-specific type-checker config stay local.
@@ -250,5 +250,5 @@ sessions/
 # | The human data ships as the zip; the unzipped JSON (900 MB) is produced locally.
 human_modeling/data/exp1_filtered.json
 
-# | Local reproduction checks against the stored results (user, 2026-11-23): never part of the repo.
+# | Local reproduction checks against the stored results: never part of the repo.
 local_checks/

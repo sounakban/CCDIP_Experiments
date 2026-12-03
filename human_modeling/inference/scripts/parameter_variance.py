@@ -1,6 +1,5 @@
 """
-Between-participant and within-participant variance of the fitted parameters (implementation.md
-Entry 35 addendum 5).
+Between-participant and within-participant variance of the fitted parameters.
 
 WHAT IS DECOMPOSED
     One fit file (default: the fully-parameterized model, A_full), one value per episode for
@@ -78,7 +77,7 @@ def read_episodes(fit_csv: Path, data_path: Path = DEFAULT_DATA_PATH,
     """
     with io.open(fit_csv, encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))
-    logger.info(f"reading routes from {data_path} (minutes: the file is ~900 MB)")
+    logger.info(f"reading routes from {data_path} (slow: the file is ~900 MB)")
     route_of = human_routes(data_path)
     missing = [(r["subject_id"], r["game_index"]) for r in rows
                if (r["subject_id"], int(r["game_index"])) not in route_of]
@@ -242,7 +241,7 @@ def decompose(rows: list[dict[str, str]], routes: np.ndarray, variant: str,
 
 def format_rows(rows: list[dict[str, Any]], variant: str) -> str:
     """
-    The rows as plain ASCII text (Rule 12), one line per coefficient.
+    The rows as plain ASCII text, one line per coefficient.
 
     :param rows: :func:`decompose`'s output.
     :type rows: list[dict[str, Any]]

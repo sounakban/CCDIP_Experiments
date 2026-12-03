@@ -1,6 +1,6 @@
 """
 Render frames of the car game to RGB arrays, for rollout videos and figures.
-Uses Pygame for hardware-accelerated rendering (much faster than PIL).
+Uses Pygame in headless mode (SDL dummy video driver, software rendering; much faster than PIL).
 """
 
 from pathlib import Path
@@ -65,7 +65,7 @@ def _tile_sprite_for(ch, cache):
     return cache.get("road_asphalt", cache.get("placeholder"))
 
 def _world_to_screen(wx, wy, cam_x, cam_y, visible_width_tiles, visible_height_tiles, W, H):
-    """Convert world coordinates to screen coordinates. Delegates to drive_env.core.rendering."""
+    """Convert world coordinates to screen coordinates. Delegates to drive_env.interface_web.world_to_screen."""
     return _wts(wx, wy, cam_x, cam_y, visible_width_tiles, visible_height_tiles, W, H)
 
 

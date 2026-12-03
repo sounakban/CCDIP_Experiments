@@ -1,11 +1,8 @@
-"""VENDORED. Lineage: human_modeling/hlp_v2/inference.py -> hlp_v3 -> here (2026-09-14,
-implementation.md Entry 28). Both earlier packages are retired and deleted; their
-design logs are in human_modeling/version_history.md. This package imports from no
-other inference version and must not start.
+"""inference.py — the forward pass over the per-step tables.
 
-inference.py — the forward pass over the per-step tables.
+The package imports nothing else from ``human_modeling`` and must not start.
 
-Implements implementation.md §3 (the update).
+The method is summarized in docs/model/inference.md (*Scoring one episode*, step 5).
 Everything here is plain array bookkeeping in log space — no network calls; the two
 probability tables (``log ρ`` from model/choice.py, ``log b`` from model/emission.py)
 and the θ-free kernel (model/kernel.py) are inputs.
@@ -29,10 +26,10 @@ NEG_INF = -np.inf
 def _logsumexp_all(x: np.ndarray) -> float:
     """Total a table of log-probabilities: ``log Σ exp(x)`` over every element.
 
-    Replaces ``np.logaddexp.reduce(x, axis=None)``, which is a PAIRWISE ufunc reduction —
-    it combines two elements at a time with no vectorised path, and profiling made it the
-    single largest cost in :func:`forward_pass` (43% of the recursion; 173 µs vs 31 µs for
-    this formulation on a 96x64 table, bit-identical output).
+    Used instead of ``np.logaddexp.reduce(x, axis=None)``, which is a PAIRWISE ufunc
+    reduction — it combines two elements at a time with no vectorised path, and profiling
+    shows it as the single largest cost in :func:`forward_pass` (43% of the recursion; 173 µs
+    vs 31 µs for this formulation on a 96x64 table, bit-identical output).
 
     :param x: Log-space values; may contain ``-inf`` (impossible cells).
     :type x: np.ndarray
@@ -49,7 +46,7 @@ def _logsumexp_all(x: np.ndarray) -> float:
 
 
 class _KeepPlan:
-    """Cached θ-free transition bookkeeping for one episode (implementation.md §3).
+    """Cached θ-free transition bookkeeping for one episode.
 
     ``_keep_maps`` and the scatter index arrays depend only on the recorded trajectory —
     which subtasks end at each step, and where a survivor's label moves to next step —
@@ -167,7 +164,7 @@ def _keep_maps(kernel: EpisodeKernel, t: int, m_src: int, m_next: int,
         positions ``(m_src,)``.
     :rtype: tuple[np.ndarray, np.ndarray, np.ndarray]
     """
-    ended = kernel.goal_ended[t]                       # (G,) — mask-independent (§3)
+    ended = kernel.goal_ended[t]                       # (G,) — mask-independent
     alive = ~ended
     bins = np.arange(kernel.G) % kernel.NB
     shift = int(kernel.goal_shift[t])

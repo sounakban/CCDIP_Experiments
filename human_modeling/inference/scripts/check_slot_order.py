@@ -1,19 +1,18 @@
 """
 Does `hlp_extract_car_rows` put the real cars in the first `num_cars` slots, on every step of
-every human episode, on this device? A gate for the slot-order defect found 2026-09-23
-(SSP implementation.md Design Log 24; memory note topk-unsorted-slot-prefix-bug).
+every human episode, on this device? A gate for the slot-order defect.
 
-THE DEFECT, AND ITS FIX
-    `hlp_extract_car_rows` (modules/base_models/SSP/hlp_core.py) picks each step's K
+THE DEFECT, AND THE REORDER THAT PREVENTS IT
+    `hlp_extract_car_rows` (modules/hierarchical_model/SSP/hlp_core.py) picks each step's K
     nearest cars with `torch.topk(scores, K, sorted=False)`, scoring every non-car row -inf so
     it can never win a slot. With fewer than K cars visible, some returned entries are filler;
     the function points every filler slot at observation row 0 -- the driver's own car -- and
     returns only a COUNT. Every caller then marks the FIRST `count` slots as the real ones
     (`arange(K) < count`). `sorted=False` promises which entries come back, not their order,
-    and the NYU cluster's CPU build returned filler first: phantom cars at the driver's position,
-    real cars hidden, the canary fixture's log-likelihood 7.2 nats off. Since Design Log 24 the
-    function stably moves the real cars to the front itself, which is the identity wherever
-    topk already put them first.
+    and the NYU cluster's CPU build returns filler first; trusting that order gives phantom
+    cars at the driver's position, real cars hidden, and the canary fixture's log-likelihood
+    7.2 nats off. So the function stably moves the real cars to the front itself, which is
+    the identity wherever topk already put them first.
 
 WHAT THIS CHECKS
     The function's CONTRACT, on its actual output: on every step, slots ``< num_cars`` hold a
@@ -24,8 +23,8 @@ WHAT THIS CHECKS
                   (`model/kernel.py`, `ChoiceModel.log_rho`)
         single    one call per step -- the rollout path (`estimation/validate.py`)
     Before counting anything it runs a SELF-TEST on the first episode, both directions:
-      - the fix must ABSORB a forced filler-first topk order (output unchanged, 0 flags), and
-      - with the fix bypassed (a stand-in that skips the reorder), that same forced order must
+      - the reorder must ABSORB a forced filler-first topk order (output unchanged, 0 flags), and
+      - with the reorder bypassed (a stand-in that skips it), that same forced order must
         be FLAGGED -- so a pass here is known to be a working check, not a blind one.
 
 OUTPUT AND EXIT CODE
@@ -33,7 +32,7 @@ OUTPUT AND EXIT CODE
     the first few offending (subject, game, step). Exits 1 when the GATE device has any
     violation in either shape. Other devices are reported, not gated.
 
-Typical usage (defaults run locally in about two minutes)::
+Typical usage::
 
     uv run python -m human_modeling.inference.scripts.check_slot_order \\
         --devices cpu cuda --gate-device cuda
@@ -51,7 +50,7 @@ import torch
 
 from human_modeling.inference.inputs import build_episode_state_action_arrays, load_pilot_episodes
 from human_modeling.inference.model.kernel import load_hlp_metadata
-from modules.base_models.SSP import hlp_core
+from modules.hierarchical_model.SSP import hlp_core
 
 N_EXAMPLES = 5                 # offending (subject, game, step) triples printed per line
 EGO_ROW = 0                    # the observation row filler slots are clamped to; never a car
@@ -81,7 +80,7 @@ class FillerFirstTopk:
     """
     Context manager: make every 2-D ``torch.topk(..., sorted=False)`` return filler first.
 
-    The order the cluster's CPU build produced and the one the fix exists to absorb. A LEGAL
+    The order the cluster's CPU build produces, which the reorder exists to absorb. A LEGAL
     ``sorted=False`` answer: the same entries, reordered.
     """
 
@@ -103,15 +102,16 @@ class FillerFirstTopk:
         return values.gather(1, order), indices.gather(1, order)
 
 
-def unfixed_extract_car_rows(raw_obs_flat: torch.Tensor, n_slots: int) -> tuple[torch.Tensor, torch.Tensor]:
+def extract_car_rows_without_reorder(raw_obs_flat: torch.Tensor, n_slots: int) -> tuple[torch.Tensor, torch.Tensor]:
     """
-    The pre-Design-Log-24 function: topk's raw order trusted as-is. The self-test's known-bad arm.
+    `hlp_extract_car_rows` without the reorder: topk's raw order trusted as-is. The self-test's
+    known-bad arm.
 
     :param raw_obs_flat: ``(B, OBS_SIZE * OBS_FEATURES)`` observations.
     :type raw_obs_flat: torch.Tensor
     :param n_slots: K.
     :type n_slots: int
-    :return: ``(car_row_indices, num_cars)`` as the old code computed them.
+    :return: ``(car_row_indices, num_cars)`` as computed without the reorder.
     :rtype: tuple[torch.Tensor, torch.Tensor]
     """
     b = raw_obs_flat.shape[0]
@@ -142,8 +142,8 @@ def audit_episode(obs: np.ndarray, n_slots: int, device: str, shape: str,
     :type device: str
     :param shape: ``"episode"`` (one call, all steps) or ``"single"`` (one call per step).
     :type shape: str
-    :param extract: The extractor under test; the real one by default, the unfixed stand-in in
-        the self-test's known-bad arm.
+    :param extract: The extractor under test; the real one by default, the stand-in without the
+        reorder in the self-test's known-bad arm.
     :type extract: Callable
     :return: ``(N,)`` bool, True where that step's slots break the contract.
     :rtype: np.ndarray
@@ -162,21 +162,21 @@ def audit_episode(obs: np.ndarray, n_slots: int, device: str, shape: str,
 
 def self_test(obs: np.ndarray, n_slots: int, device: str) -> None:
     """
-    Prove the check fires on the defect and that the fix absorbs it, on one real episode.
+    Prove the check fires on the defect and that the reorder absorbs it, on one real episode.
 
     :raises SystemExit: If either direction fails; the gate must not be trusted then.
     """
     with FillerFirstTopk():
         absorbed = audit_episode(obs, n_slots, device, "episode")
-        exposed = audit_episode(obs, n_slots, device, "episode", extract=unfixed_extract_car_rows)
+        exposed = audit_episode(obs, n_slots, device, "episode", extract=extract_car_rows_without_reorder)
     if not exposed.any():
         sys.exit(f"SELF-TEST FAILED on {device}: a forced filler-first order was not flagged on "
-                 f"the unfixed extractor -- the check is blind")
+                 f"the extractor without the reorder -- the check is blind")
     if absorbed.any():
         sys.exit(f"SELF-TEST FAILED on {device}: hlp_extract_car_rows let a forced filler-first "
-                 f"order through on {int(absorbed.sum())} steps -- is the Design Log 24 fix in place?")
+                 f"order through on {int(absorbed.sum())} steps -- is the reorder in place?")
     print(f"  self-test on {device}: forced filler-first order flagged on {int(exposed.sum())}/"
-          f"{exposed.size} steps of the unfixed extractor, 0/{absorbed.size} of the real one",
+          f"{exposed.size} steps without the reorder, 0/{absorbed.size} with it",
           flush=True)
 
 
@@ -238,7 +238,7 @@ def main() -> None:
     print(f"  done in {time.time() - started:.0f}s", flush=True)
     if gate_failed:
         print(f"GATE FAILED: on {gate}, hlp_extract_car_rows returned filler ahead of a car on some "
-              f"steps despite the Design Log 24 reorder. Do not run inference here until understood.",
+              f"steps despite the reorder that moves real cars first. Do not run inference here until understood.",
               flush=True)
         sys.exit(1)
     print(f"GATE PASSED: on {gate}, every step of every episode has its real cars first.", flush=True)

@@ -1,5 +1,5 @@
 """
-Checkpoint-free gates on the model-comparison pipeline pieces (implementation.md Entry 35):
+Checkpoint-free gates on the model-comparison pipeline pieces:
 the chunk merge, the paired BIC table, the best-fit rule, the recovery study's variant-aware
 column schema, and the 8-coefficient range lookup for the recovery read-out.
 
@@ -104,7 +104,7 @@ def test_table_is_paired_over_shared_episodes_and_reports_the_dropped(tmp_path: 
     assert d == pytest.approx(4 * np.log(1000) - 20.0)
 
 
-def test_table_refuses_a_pre_variant_schema(tmp_path: Path):
+def test_table_refuses_a_fit_file_without_the_bic_columns(tmp_path: Path):
     with io.open(tmp_path / "fit_variant_B_no_heuristics.csv", "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=["subject_id", "game_index", "logL_mean"])
         w.writeheader()
@@ -218,7 +218,7 @@ def test_summary_rows_and_text_carry_the_stall_count(tmp_path: Path):
 
 
 def test_no_progress_from_a_smaller_model_is_a_note_not_a_warning(tmp_path: Path):
-    # | [boundary-start] B kept C's solution on two episodes (the Entry 35 addendum 3 case)
+    # | [boundary-start] B kept C's solution on two episodes
     # | and stalled from the midpoint on one: only that one is called NOT an estimate.
     _fit_file(tmp_path / "fit_variant_C_no_cognitive_cost.csv",
               [(s, 1, -100.0, 3, 1000, 0) for s in "stuv"])
@@ -276,7 +276,7 @@ def test_episode_fields_hold_both_arms_without_collisions():
 
 
 def test_an_extra_arm_adds_its_own_columns_and_leaves_the_rest_in_order():
-    # | [extra-arms] Entry 35 addendum 6: C beside A and B, with a seconds column of its own.
+    # | [extra-arms] C beside A and B, with a seconds column of its own.
     a, b, c = (get_variant(n) for n in ("A_full", "B_no_heuristics", "C_no_cognitive_cost"))
     base = episode_fields(a, b)
     fields = episode_fields(a, b, [c])

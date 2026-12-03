@@ -1,25 +1,21 @@
-"""VENDORED. Lineage: human_modeling/hlp_v2/model/emission.py -> hlp_v3 -> here (2026-09-14,
-implementation.md Entry 28). Both earlier packages are retired and deleted; their
-design logs are in human_modeling/version_history.md. This package imports from no
-other inference version and must not start.
-
-emission.py — b_t(τ): action probability under every subtask, plus the cached table.
+"""emission.py — b_t(τ): action probability under every subtask, plus the cached table.
 
 ``b_t(τ=(g,m))`` = probability of the human's observed action ``a_t`` if the driver's
 subtask is τ: the frozen LLP scored on the m-masked observation with g's absolute dot as
-the goal, ``prev_action`` from data, and clock input 0 (implementation.md §8). The full
+the goal, ``prev_action`` from data, and clock input 0. The full
 per-episode table contains NO fitted parameter, so it is computed once per episode and
-reused by every optimizer evaluation and by all inference passes (implementation.md §7).
+reused by every optimizer evaluation and by all inference passes.
 
-WHAT ENTRY 30 CHANGED, AND WHY THE TABLE BUILD IS CHEAPER
+WHY THE TABLE BUILD ENCODES ONCE PER (STEP, MASK)
 
-  The original build pushed every (step, mask) observation through the WHOLE network once per
-  goal -- ``masked.repeat_interleave(G)`` then a full forward -- so the expensive observation
-  encoder ran 96 times on identical input. The encoder is expensive because it applies a small
+  Pushing every (step, mask) observation through the WHOLE network once per goal --
+  ``masked.repeat_interleave(G)`` then a full forward -- would run the expensive observation
+  encoder 96 times on identical input. The encoder is expensive because it applies a small
   network to EVERY tile and object in the observation separately and then max-pools over them
   (``MultiEncoder``, drive_env/interface_gym.py), which is far more arithmetic than the few
-  fully-connected layers that follow. Entry 9e measured exactly that on the reference episode:
-  1,644,576 encoder invocations against 17,131 distinct inputs, and 97% of the network time.
+  fully-connected layers that follow. MEASURED on the reference episode, that build makes
+  1,644,576 encoder invocations against 17,131 distinct inputs, and the encoder takes 97% of
+  the network time.
 
   The encoder does not see the goal. ``GoalConditionedExtractor.forward`` (hrl_llp_core.py)
   runs ``self.encoder`` on the BASE observation and concatenates the goal columns AFTER it. So
@@ -27,11 +23,11 @@ WHAT ENTRY 30 CHANGED, AND WHY THE TABLE BUILD IS CHEAPER
   fully-connected layers after the encoder) is repeated. This module therefore encodes once per
   (step, mask) and broadcasts that encoding across the goals.
 
-Self-containment note (see CONTEXT.md): :class:`LLPPolicyModel` is COPIED from
-``human_modeling/llp/utils/llp_likelihood_model.py`` (with the ``LLPBehaviorParams``
-dataclass dependency replaced by a plain ``env_reward_coef`` float, the only field this
-package uses). ``apply_car_mask`` and the LLP building blocks are imported from
-``modules/base_models`` (allowed).
+Self-containment note (see CONTEXT.md): the package imports nothing else from
+``human_modeling`` and must not start, so :class:`LLPPolicyModel` is defined here, not
+imported. The one training setting the tables need, ``env_reward_coef``, is passed to
+:func:`build_emission_tables` as a plain float. ``apply_car_mask`` and the LLP building
+blocks are imported from ``modules/hierarchical_model`` (allowed).
 
 Public API: :class:`LLPPolicyModel`, :func:`build_emission_tables`.
 """
@@ -48,18 +44,18 @@ from gymnasium.spaces import Box, Discrete
 from torch.distributions.categorical import Categorical
 
 from drive_env.interface_gym import MultiEncoder
-from modules.base_models.SP.hrl_llp_core import (
+from modules.hierarchical_model.SP.hrl_llp_core import (
     _ACTION_LAT,
     _ACTION_LON,
     Agent,
     GoalConditionedExtractor,
 )
-from modules.base_models.SSP.hlp_core import apply_car_mask
+from modules.hierarchical_model.SSP.hlp_core import apply_car_mask
 
 from .kernel import OBS_FEATURES, OBS_SIZE, EpisodeKernel
 
 DEFAULT_CHUNK_ROWS = 6144   # LLP rows per forward call — sized so transient activation
-                            # memory fits a 6 GB GPU (implementation.md §7, measured)
+                            # memory fits a 6 GB GPU (measured)
 
 # | [encoder-cache] Lateral/longitudinal encoding of the previous action — the two columns
 # | llp_augment_obs appends after ts_norm. IMPORTED, not copied: the cached path has to build
@@ -159,7 +155,7 @@ class LLPPolicyModel:
         self.agent.requires_grad_(False).eval()
 
         # | [encoder-cache] Handles onto the two halves the cached path drives separately. Both
-        # | are public attributes of the frozen agent, so nothing in modules/base_models
+        # | are public attributes of the frozen agent, so nothing in modules/hierarchical_model
         # | changes. n_context is 6 on every checkpoint this package targets: the goal pair
         # | plus the four columns N_CONTEXT_COLUMNS counts.
         self.extractor = feature_extractor
@@ -196,7 +192,7 @@ class LLPPolicyModel:
         logit magnitudes this policy produces, which would show up as a disagreement between
         the cached and uncached emission tables — an artifact of the SPELLING, not of the
         caching. Matching the reference path exactly makes the two bit-identical, so the
-        equality gate measures the change it is supposed to measure.
+        equality gate compares the caching alone.
 
         :param features: ``(B, extractor_output_size)``.
         :type features: torch.Tensor
@@ -255,7 +251,7 @@ def _context_columns(
     """[encoder-cache] The context row at one step: every column after the goal pair.
 
     Layout, matching ``llp_augment_obs``: ``ts_norm`` (fixed at 0, the clock convention this
-    package has used since hlp_v2, implementation.md §8), ``lat_prev``, ``lon_prev``,
+    package uses throughout), ``lat_prev``, ``lon_prev``,
     ``env_reward_coef``. It varies with neither the mask nor the goal, which is why one row per
     step suffices and the cached path can broadcast it.
 
@@ -347,9 +343,7 @@ def _build_cached(
         player_y = flat[:, 1] * y_max                                    # (M_t,) metres
 
         # | 2. Zero the ego columns exactly as llp_augment_obs does, then encode ONCE.
-            # | The clone is MANDATORY: MultiEncoder.forward normalizes its input IN PLACE
-            # | (drive_env/interface_gym.py), so handing it `flat` would corrupt the very
-            # | tensor the ego position was just read from.
+        # |    The clone keeps `flat` intact: the ego columns are zeroed on the copy.
         enc_in = flat.clone()
         enc_in[:, 0] = 0.0
         enc_in[:, 1] = 0.0
@@ -421,7 +415,7 @@ def build_emission_tables(
     :type y_max: float
     :param env_reward_coef: LLP conditioning coefficient (fixed).
     :type env_reward_coef: float
-    :param full_visibility: If True, single all-ones construal per step (variant C).
+    :param full_visibility: If True, single all-ones construal per step (variant ``C_full_visibility``).
     :type full_visibility: bool
     :param chunk_rows: Max LLP rows per forward call (GPU-memory knob).
     :type chunk_rows: int

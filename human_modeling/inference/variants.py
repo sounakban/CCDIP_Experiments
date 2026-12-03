@@ -1,10 +1,10 @@
 """
-variants.py -- the model variants the V4 fit compares, and the one mapping that lets them
+variants.py -- the model variants the fit compares, and the one mapping that lets them
 share every estimator this package already has.
 
 WHY A VARIANT IS A MAPPING, NOT A NEW LIKELIHOOD
     The likelihood accepts exactly two vector lengths: 4 (theta) or 8 (theta then the four
-    heuristic weights, implementation.md Entry 34). A variant that pins a coefficient -- the
+    heuristic weights). A variant that pins a coefficient -- the
     no-cognitive-cost model, or the all-heuristics model without the mean-distance heuristic
     -- fits FEWER free values but still has to hand the likelihood a full vector. So each
     variant is a list of free coefficient names plus the pinned values for the rest, and
@@ -12,31 +12,28 @@ WHY A VARIANT IS A MAPPING, NOT A NEW LIKELIHOOD
     the curvature box and the posterior lattice all operate on the free vector and never
     learn that anything was pinned; the likelihood never learns that anything was free.
 
-THE FOUR CHAINED VARIANTS (user, 2026-09-23), in the order they are fitted -- a NESTED CHAIN,
-C in B in A' in A (Entry 35 addendum 2, 2026-09-24) -- plus one sanity-check variant outside it
+THE FOUR CHAINED VARIANTS, in the order they are fitted -- a NESTED CHAIN, C in B in A' in A
+-- plus one sanity-check variant outside it
     C_no_cognitive_cost  theta with `hlp_cognitive_cost_coef` pinned at 0, its trained lower
                          bound (3 free), no heuristics. The policy still chooses construals
                          and the likelihood still marginalises over them; only the attention
-                         cost is switched off. This is NOT the AAAI `C_no_construals`, which
-                         forced every car visible; in September V4's likelihood had no
-                         full-visibility path and the user chose this reading over porting
-                         one. That model now exists as `C_full_visibility` below. Starts at
-                         the box midpoint.
-    B_no_heuristics      theta only (4 free). The shipped fit: the production read-out of
-                         every V4 result so far. Started TWICE -- from the midpoint (the
-                         shipped start, so the result is bit-identical to the shipped fit
-                         wherever that start wins) and from C's solution -- keeping the
-                         higher log-likelihood.
+                         cost is switched off. The model that forces every car visible is
+                         `C_full_visibility` below. Starts at the box midpoint.
+    B_no_heuristics      theta only (4 free). The shipped theta-only fit and the default
+                         variant; the paper's ICCs, validation and recovery use A_full.
+                         Started TWICE -- from the midpoint, the default start, and from C's
+                         solution -- keeping the higher log-likelihood; wherever the midpoint
+                         start wins, B is bit-identical to a single-start theta-only fit.
     A_no_mean_distance   theta + three weights, `mean_vehicle_distance` pinned at 0 (7 free),
                          warm-started from B. The two distance heuristics are collinear at
-                         r = 0.987 on this checkpoint (Entry 34's joint fit), so this asks
+                         r = 0.987 on this checkpoint (measured in the joint fit), so this asks
                          whether the second one buys anything.
     A_full               theta + all four heuristic weights (8 free), warm-started from
                          A_no_mean_distance.
     C_full_visibility    the same 3 free theta and the same cognitive-cost pin as C, but with
                          every car slot the network observes (the 6 nearest cars,
                          `hlp_num_car_slots`) forced visible: no attention choice exists, so
-                         nothing is marginalised (user, 2026-11-10; Entry 36). A SANITY CHECK,
+                         nothing is marginalised. A SANITY CHECK,
                          not a finding: it tests that removing the construal choice does not
                          move the fit away from C's. It is NOT nested in B -- B cannot put all
                          its probability on the all-visible pattern -- so it sits outside the
@@ -52,11 +49,11 @@ WARM STARTS, AND WHY THE CHAIN
     find a model's best optimum on its own. But a model that CONTAINS another can always
     reproduce the smaller model's solution exactly (zero for a dropped weight, the pinned
     value for a pinned theta), so starting each model from the one below it makes
-    "more parameters never fit worse" true in the code, not only in theory. MEASURED before
-    the chain (Entry 35 addendum 2): with B started from the midpoint only, the smaller C
+    "more parameters never fit worse" true in the code, not only in theory. MEASURED with B
+    started from the midpoint only: the smaller C
     beat it on 3 of 23 episodes by up to 19.9 nats -- a BIC swing of ~40, enough to flip a
     comparison. Started cold from the box midpoint, the 8-parameter ascent converged
-    somewhere WORSE than B on 3 of 7 agents (Entry 34), which is why the heuristic variants
+    somewhere WORSE than B on 3 of 7 agents, which is why the heuristic variants
     take a single warm start rather than two. B is the one model with two sensible starts:
     its midpoint start beat C's corner solution on 20 of 23 episodes, so both are tried.
     `warm_start_from` names the single parent; `extra_starts` names further solutions to try
@@ -87,9 +84,9 @@ import torch
 from human_modeling.inference.model.choice import (FIT_NAMES, HEURISTIC_NAMES,
                                                       THETA_NAMES)
 
-# | Pinned value for every heuristic weight a variant leaves out: 0 is the off switch
-# | (Entry 33; alpha is not reinstated). Theta pins are named per variant instead, because
-# | "off" means a different number for each theta coefficient.
+# | Pinned value for every heuristic weight a variant leaves out: 0 is the off switch.
+# | Theta pins are named per variant instead, because "off" means a different number for
+# | each theta coefficient.
 HEURISTIC_OFF = 0.0
 
 
@@ -115,7 +112,7 @@ class FitVariant:
     :param extra_starts: Names of variants whose solutions are ALSO tried as starting points,
         beside the midpoint (when ``warm_start_from`` is None) or the parent's solution; the
         ascent with the highest log-likelihood is kept. Each extra start costs one more
-        ascent (~23 s for B on the L40S).
+        ascent.
     :type extra_starts: tuple[str, ...]
     :param full_visibility: True when every car slot is forced visible, so the model makes no
         attention choice and its likelihood is evaluated on a prepared episode built with
@@ -205,7 +202,7 @@ class FitVariant:
         The estimator's box over the FREE vector.
 
         Theta bounds come from the checkpoint's trained ranges; weight bounds from
-        ``HEURISTIC_BOUNDS`` (Entry 33), symmetric about 0 -- both via
+        ``HEURISTIC_BOUNDS``, symmetric about 0 -- both via
         ``ModelStack.lo_hi_with_heuristics``, the one place the two kinds of bound meet.
 
         :param stack: Loaded models and metadata (``ModelStack``).
@@ -344,12 +341,12 @@ NO_COGNITIVE_COST = 0.0
 
 # | Dict order IS the fitting order: the nested chain, smallest model first, so every start a
 # | variant needs has been computed before it runs.
-# | The display names are the paper's labels (user, 2026-09-25), used on every figure and in
-# | the summary files. The internal names stay as they are, because file names and fitted
-# | CSVs carry them. NOTE: C is labelled "no-construals" although its policy still chooses
-# | construals; only the attention cost is off (module docstring). The label is the user's
-# | choice for the paper, not a change to the model. The model that truly makes no attention
-# | choice is `C_full_visibility`, labelled "full-visibility" (user, 2026-11-10).
+# | The display names are the paper's labels, used on every figure and in the summary files.
+# | The internal names differ, because file names and fitted CSVs carry them. NOTE: C is
+# | labelled "no-construals" although its policy still chooses construals; only the attention
+# | cost is off (module docstring). The label is the paper's, not a change to the model. The
+# | model that truly makes no attention choice is `C_full_visibility`, labelled
+# | "full-visibility".
     # | [full-visibility] It is listed LAST so the four chained variants keep their positions
     # | in FIT_ORDER, which also orders figure colours and the per-participant test pairs.
 VARIANTS: dict[str, FitVariant] = {
@@ -395,7 +392,8 @@ NESTED_PAIRS: tuple[tuple[str, str], ...] = (
     ("A_no_mean_distance", "A_full"),
 )
 
-DEFAULT_VARIANT = "B_no_heuristics"     # the shipped fit; every published V4 result
+# | The shipped theta-only fit. The paper's ICCs, validation and recovery use A_full.
+DEFAULT_VARIANT = "B_no_heuristics"
 
 
 def get_variant(name: str) -> FitVariant:

@@ -3,14 +3,12 @@ Lattice construction and the zoom mechanism.
 
 The zoom exists because of a measured fact: on real episodes the posterior fits inside a
 single cell of a whole-range lattice, so spreading points across the whole trained range
-describes nothing. These checks confirm the zoom concentrates points where belief is,
-never leaves the trained range, and REFUSES to claim coverage it does not have.
+describes nothing. These checks confirm the zoom concentrates points where belief is
+(smaller cells than the whole-range lattice), never leaves the trained range, and handles
+a degenerate (zero-width) axis. Nothing in the package tests whether the zoom box contains
+the belief (the fit's edge mass is measured against the trained bounds, not the box).
 
-That last one matters most. A zoom that silently misses belief would report a confident
-posterior computed over the wrong region — the exact failure mode the coverage check
-exists to catch — so it is tested against a case built to defeat it.
-
-No checkpoint and no GPU: milliseconds.
+No checkpoint and no GPU.
 """
 
 from __future__ import annotations

@@ -25,8 +25,8 @@ dependencies = [
 packages = []
 
 [tool.pytest.ini_options]
-# Repo uses PEP 420 namespace packages (no __init__.py). importlib mode lets pytest collect
-# per-package tests/ dirs that share basenames (e.g. test_hlp_core.py in SP and SSP)
+# Parts of the repo (modules/) are PEP 420 namespace packages without __init__.py. importlib
+# mode lets pytest collect per-package tests/ dirs that could share basenames
 # without sys.path games or name clashes.
 addopts = "--import-mode=importlib"
 python_files = ["test_*.py"]

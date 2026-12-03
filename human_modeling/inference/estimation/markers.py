@@ -4,7 +4,7 @@ Every function here reads TELEMETRY-FORMAT frames -- the dictionaries
 ``CarMDP.observationHuman`` produces, which is the format the human data was captured in
 AND the format ``validate.RecordingEnv`` records. One implementation therefore serves both
 sides of every comparison, which is the property that makes a marker usable for validation
-at all (implementation.md Entry 32).
+at all.
 
 This module deliberately does NOT recompute lane-change rate or median speed. Those belong
 to ``validate.behaviour_metrics``, which remains their single definition; ``validate.py``
@@ -30,7 +30,7 @@ from drive_env.core.config import FPS, TILE_SIZE_M   # step rate and lane width
 # 1. Module-level constants
 # ===========================================================================
 
-# | Ego half-width, from ``CarMDP.__init__`` (``p_h_w``, mdp.py:325). Used for the lateral
+# | Ego half-width, from ``CarMDP.__init__`` (``self.p_h_w`` in mdp.py). Used for the lateral
 # | corridor test below.
 PLAYER_HALF_WIDTH_M = 0.47
 
@@ -41,19 +41,22 @@ MIN_FRAMES = 20
 
 # | How far ahead a car counts as a threat, centre to centre. Taken from the simulator's own
 # | warning test, which fires when a crashable object is 0-6 m ahead inside the ego corridor
-# | (mdp.py:607). The range is the environment's, not a chosen value; only the restriction to
+# | (the ``collidable_ahead`` test in ``CarMDP._update_player_physics``). The range is the
+# | environment's, not a chosen value; only the restriction to
 # | cars is this module's.
 CAR_THREAT_RANGE_M = 6.0
 
 # | How far back a lane change may look for the threat that prompted it. A lane change is
-# | called EVASIVE when the simulator had flagged a crashable object close ahead within this
+# | called EVASIVE when a car was flagged close ahead (``car_threat_active``) within this
 # | window before it. The value is a reaction-and-manoeuvre allowance, not a physical
-# | constant, so it is exposed as an argument; the marker's sensitivity to it is reported in
-# | implementation.md Entry 32 rather than assumed to be small.
+# | constant, so it is exposed as an argument. MEASURED on the 230 human episodes: the mean
+# | evasive share is 0.457 / 0.526 / 0.643 / 0.798 at windows of 0.25 / 0.5 / 1 / 2 s, while
+# | its separation between people barely moves (0.28-0.37). The ranking of people is robust
+# | to the window and the level is not, so never quote the level without the window.
 THREAT_LOOKBACK_S = 0.5
 
 # | Rates over quantities observable only on RECORDED frames are expressed per 1000 of them,
-# | matching the existing ``lane_changes_per_1k`` convention (Rule 19). Rates over EVENTS use
+# | matching the existing ``lane_changes_per_1k`` convention. Rates over EVENTS use
 # | simulator steps instead, because every event step is recorded while ordinary steps are
 # | thinned -- see ``evasion_markers``.
 FRAMES_PER_RATE_UNIT = 1000.0
@@ -81,7 +84,7 @@ def is_tracked_car(name: str) -> bool:
 def _player_lane(frames: list[dict[str, Any]]) -> np.ndarray:
     """Lane index of the player in each frame.
 
-    The player's lateral position is snapped to lane centres (mdp.py:561), so flooring by the
+    The player's lateral position is snapped to lane centres (the lane-snap step of ``CarMDP._update_player_physics``), so flooring by the
     tile size recovers the lane exactly. This is the same rule ``validate.behaviour_metrics``
     uses to count lane changes, restated here because these markers need to CLASSIFY each
     change rather than count it.
@@ -98,7 +101,7 @@ def _player_lane(frames: list[dict[str, Any]]) -> np.ndarray:
 def car_threat_active(frames: list[dict[str, Any]]) -> np.ndarray:
     """Per frame, was a CAR close ahead in the ego's own corridor?
 
-    This is the simulator's own threat test (mdp.py:607) with one restriction: only cars
+    This is the simulator's own threat test (``collidable_ahead`` in ``CarMDP._update_player_physics``) with one restriction: only cars
     count. The environment's ``collidable_ahead`` event cannot be used directly, because it
     fires for ANY crashable object, and MEASURED on the human data that includes deer and
     landslides as well as the three enemy-car kinds. Mixing a moving car you must track with
@@ -110,10 +113,9 @@ def car_threat_active(frames: list[dict[str, Any]]) -> np.ndarray:
     because the single event slot lets a crash overwrite the very threat that produced it and
     a frame you hit a car on was certainly a car-threat frame.
 
-    NOT EXACT, by about 5%. An earlier version of this docstring claimed every car-threat step
-    is a recorded frame, reasoning that such a step always raises an event and every event
-    step is kept. The premise fails: the simulator's corridor test runs on ``new_x``, the
-    POST-snap lateral position of that step (mdp.py:588-600), while this function reads the
+    NOT EXACT, by about 5%. It would be exact if every car-threat step raised an event (event
+    steps are always recorded), but the simulator's corridor test runs on ``new_x``, the
+    POST-snap lateral position of that step (the ``collidable_ahead`` test), while this function reads the
     frame's PRE-step x. MEASURED over the 230 human episodes, 1,971 of 75,036 car-threat
     frames carry no event at all, every one of them at a step the thinning rule happened to
     keep; 99.4% are immediately followed by a lane change, and 91.7% disappear when the next
@@ -163,8 +165,8 @@ def evasion_series(
     collision penalty and a cognitive cost: if those drive the behaviour, the model should
     reproduce variability specifically AROUND collisions rather than in driving at large.
 
-    1. **Was a lane change evasive?** A change counts as evasive when the simulator had a
-       crashable object flagged close ahead within ``threat_lookback_s`` before it. This
+    1. **Was a lane change evasive?** A change counts as evasive when a CAR was flagged close
+       ahead (:func:`car_threat_active`) within ``threat_lookback_s`` before it. This
        separates swerving away from a car from changing lane to reach a flag, which the raw
        lane-change count pools together.
     2. **How was a hazard entered?** At the moment a threat first appears, either the player
@@ -233,13 +235,13 @@ def evasion_markers(
 ) -> dict[str, float]:
     """The four collision-specific markers, as episode-level numbers.
 
-    ``estimation/validate.py`` -- the V4 fit's own behavioural validation -- reports the two
+    ``estimation/validate.py`` -- the fit's own behavioural validation -- reports the two
     SHARES in its regression plots and writes all four to its CSV.
 
     :param frames: Telemetry-format frames for one episode.
     :type frames: list[dict[str, Any]]
     :param step_indices: Simulator step index of each frame, ``(n_frames,)``. Without it all
-        four are NaN, since three of them are rates over simulator steps and the fourth needs
+        four are NaN: two of them are rates over simulator steps, and the evasive share needs
         the real elapsed time for its lookback window.
     :type step_indices: np.ndarray | None
     :param threat_lookback_s: Seconds before a lane change in which a flagged car threat makes
@@ -267,8 +269,8 @@ def evasion_markers(
                                                 / n_steps * FRAMES_PER_RATE_UNIT)
     out["car_threat_entries_per_1k_steps"] = (evasion["hazard_entries"]
                                               / n_steps * FRAMES_PER_RATE_UNIT)
-    # | Reported as a SHARE rather than the longitudinal-to-lateral RATIO the question was
-    # | posed as. The two carry the same ordering (share = ratio / (1 + ratio)), so nothing
+    # | Reported as a SHARE rather than the longitudinal-to-lateral RATIO. The two carry the
+    # | same ordering (share = ratio / (1 + ratio)), so nothing
     # | is lost, but the ratio is unbounded and undefined for any episode with no lateral
     # | entry, which would make its correlation hostage to a handful of divide-by-zeros.
     directed = evasion["entries_longitudinal"] + evasion["entries_lateral"]
