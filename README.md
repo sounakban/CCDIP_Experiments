@@ -3,7 +3,7 @@
 This codebase contains code for:
 - A 2D driving simulator built for cognitive modeling in driving domains. The simulator can be used to collect human data and perform RL-based planning.
 - A deep reinforcement learning model trained on a range of cognitive profiles that was used to model human behavior in the task.
-- A Maximum Likelihood Estimation process for inferring human cognitive profiles from behavior
+- A Maximum Likelihood Estimation process for inferring human cognitive profiles from behavior.
 
 
 <p align="center">
@@ -12,7 +12,7 @@ This codebase contains code for:
 
 *Left: the driving task as a human participant sees it (browser interface). Right: the RL agent's view of the task. The cars it attends to stay solid, the cars it ignores fade, and the green circles are the subgoals it chooses along the way.*
 
-**Documentation:** [docs/index.md](docs/index.md) describes the simulator (observations, actions, rewards, dynamics, maps, telemetry, graphics) and the included model (both policies, inference, and how a different RL model can be plugged in).
+**Documentation:** the [documentation site](https://sounakban.github.io/CCDIP_Experiments/) describes the simulator observations, actions, rewards, dynamics, maps, telemetry, and graphics.
 
 
 ## A new task for studying attention-limited behavior
@@ -23,7 +23,7 @@ What makes the task usable for cognitive modeling:
 - **Reproducible routes.** Every map is generated from a construction seed, and every recorded episode stores its full map, so the road a participant drove can be rebuilt exactly for fitting or for another agent to drive.
 - **Discrete, interpretable actions.** Nine actions (accelerate, brake, slide left or right into the adjacent lane, idle, and their combinations) map to WASD or IJKL keys for participants and to one discrete action space for policies.
 - **Telemetry built in.** The browser build records every frame (`drive_env/core/telemetry.py`) and downloads each round as compressed text; decoded and gathered into the dataset's structure, these records are what the inference package reads.
-  
+
 
 ## Package list
 
@@ -35,20 +35,6 @@ What makes the task usable for cognitive modeling:
 | inference | `human_modeling/inference/` | fits θ and the heuristic weights to each human episode by maximum likelihood with exact gradients, builds a local posterior, compares model variants, validates fitted agents by rollout, and runs a synthetic recovery study |
 
 Two names differ between the paper and the code. The code calls the SP the *LLP* (low-level policy, prefix `llp_`) and the SSP the *HLP* (high-level policy, prefix `hlp_`).
-
-<!-- 
-### Layout
-
-| Path | Description |
-|---|---|
-| drive_env/                      |        the game (core/mdp.py is the simulator; core/maps/ generates roads)
-| modules/hierarchical_model/SP/  |   SP training
-| modules/hierarchical_model/SSP/ |  SSP training, policy loader, evaluation harness, rollout video, tests
-| human_modeling/data/            |        exp1_filtered.zip: human experiment data (230 episodes, 39 participants, 6 routes)
-| human_modeling/inference/       |   the inference package, its tests, the checkpoint and the stored results
-| docs/                           |                       the simulator and model documentation, and the animation above (docs/media/)
-| extras/server_instructions/     | NYU HPC setup notes and the Slurm job files of every cluster run -->
-
 
 Each package has a `CONTEXT.md` describing its files and the data layouts they share.
 
@@ -125,12 +111,14 @@ The human data was collected with the game running in the browser. Open `index.h
 ## Citation
 
 ```bibtex
-@inproceedings{banerjee2027ccdip,
-  title     = {Inferring Cognitive Profiles with Cognition-Conditioned Deep Inverse Planning},
-  author    = {Banerjee, Sounak and Gopinath, Deepak Edakkattil and Yang, Bonnie and Sumner, Emily and Rosman, Guy and Vinitsky, Eugene and Ho, Mark K.},
-  booktitle = {International Conference on Learning Representations (ICLR)},
-  year      = {2027},
-  note      = {TODO: replace with the final entry once the proceedings are out}
+@misc{banerjee2026inferringcognitiveprofilescognitionconditioned,
+      title={Inferring cognitive profiles with cognition-conditioned deep inverse planning},
+      author={Sounak Banerjee and Deepak Edakkattil Gopinath and Bonnie Yang and Emily Sumner and Guy Rosman and Eugene Vinitsky and Mark K Ho},
+      year={2026},
+      eprint={2612.04336},
+      archivePrefix={arXiv},
+      primaryClass={cs.AI},
+      url={https://arxiv.org/abs/2612.04336},
 }
 ```
 

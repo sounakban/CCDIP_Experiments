@@ -10,9 +10,20 @@ Telemetry is the per-frame record the browser game writes and the fitting code r
 data[step] = (observation, action)
 ```
 
-where `observation` is the human-readable frame from `CarMDP.observationHuman` (positions, velocities and types of everything in the visible window, the step's score change, its event and the running score) captured **before** the step, and `action` is the integer action the participant took on it. The frame's `reward` and `info` fields are overwritten with the step's own outcome so that each entry is a self-consistent state, action, outcome triple. The dictionary key is the simulator's step counter.
+where `observation` is the human-readable record (a Python dictionary) from `CarMDP.observationHuman` with the following five keys:
 
-At the end of the round `get_curr_data()` serializes the record as gzip-compressed, base64-encoded JSON with this layout:
+| key | type | content |
+|---|---|---|
+| `player` | dict | the ego car's `x`, `y`, `vx`, `vy` (meters, meters per second) |
+| `objects` | list of dicts | one per object in the visible window: `name`, `x`, `y`, `vx`, `vy`, `width`, `length`, `interactable`, `crashable` |
+| `reward` | float | the step's score change |
+| `info` | dict | the step's event under the key `event` (`"collidable_ahead"`, `"crash:<kind>"`, `"interact:<kind>"`, `"miss:<kind>"` or `"goal"`); empty when there was none |
+| `score` | float | the running score |
+
+The observation represents the environment state captured **before** the step, and `action` is the integer action the participant took on it. The frame's `reward` and `info` fields are overwritten with the step's own outcome so that each entry is a self-consistent state, action, outcome triple. The dictionary key is the simulator's step counter.
+
+
+At the end of an episode, `get_curr_data()` serializes the record as gzip-compressed, base64-encoded JSON with this layout:
 
 ```python
 {
@@ -29,7 +40,7 @@ At the end of the round `get_curr_data()` serializes the record as gzip-compress
 
 The `config` block records the geometry the round was played with, so a later reader can check it against the simulator it is about to use.
 
-**Frame spacing.** The example dataset keeps every frame whose step produced a simulator event (a non-empty `info`: a crashable object close ahead in the car's lane, a collision, a flag collected or missed) or ended the round, and otherwise every third frame, so the keys run 2, 5, 8, ... with extra entries at events. The `index.html` build in this repository records every frame. Any per-second quantity must be formed from the keys, not from the frame count.
+**Frame spacing.** The example dataset keeps every frame whose step produced a simulator event (a non-empty `info`: a crashable object close ahead in the car's lane, a collision, a flag collected or missed) or ended the round, and otherwise every third frame, so the keys run 2, 5, 8, ... with extra entries at events. The `index.html` build in this repository records every frame.
 
 ## The example dataset
 
@@ -39,7 +50,7 @@ The `config` block records the geometry the round was played with, so a later re
 |---|---|
 | participants | 39 |
 | episodes | 230, each one full route |
-| distinct routes | 6 (construction seeds 283, 394, 762, 581, 659, 264; 36 of the 39 participants drove all six) |
+| distinct routes | 6 construction seeds: 283, 394, 762, 581, 659, and 264. 36 of the 39 participants drove all six |
 | recorded frames | 241,349 (covering 526,187 simulator steps) |
 
 The JSON is a list of participants. Each has an `id` and a `data` block whose `pageData_psych_drive` entry holds the visits; each visit's `data` list contains events, and those with `"event_type": "psychdrive_telemetry"` carry one round under `telemetry_uncompressed` in the layout above (already decoded, not base64).
@@ -63,7 +74,7 @@ s, a, a_prev = build_episode_state_action_arrays(ep)
 s.shape                            # (N, 959): each frame as the policy observation
 ```
 
-`build_episode_state_action_arrays` converts every frame with `drive_env.core.data_converter.human_to_rl_observation`, which rebuilds the observation the policies see live up to the rounding of the recorded values (positions to 4 decimals, velocities to 6), and shifts the actions by one so that `a_prev` is the action of the previous recorded frame (idle before the first; with the dataset's frame spacing that can be up to three simulator steps earlier). `load_episode_maps` returns each episode's full map for rolling an agent out on the participant's own road.
+`load_episode_maps` returns each episode's full map for rolling an agent out on the participant's own road. `build_episode_state_action_arrays` converts every frame, rebuilding the observation the policies see, and shifts the actions by one so that `a_prev` is the action of the previous recorded frame (idle before the first; with the dataset's frame spacing that can be up to three simulator steps earlier).
 
 ## Recording your own data
 

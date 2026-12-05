@@ -1,0 +1,9 @@
+# Normalise every text file to LF in the repository and on checkout.
+* text=auto eol=lf
+
+# Binary assets: never converted.
+*.png binary
+*.gif binary
+*.pdf binary
+*.pt binary
+*.zip binary

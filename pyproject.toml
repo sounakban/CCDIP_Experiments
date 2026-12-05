@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Cognition-Conditioned Deep Inverse Planning (CCDIP): the driving environment, the subtask and subtask-selection policies, and the cognitive-profile inference used in the paper"
 readme = "README.md"
 requires-python = ">=3.13"
-# | torch (CPU or CUDA build, chosen per machine) and pufferlib (the SP trainer's vectorised
+# | torch (CPU or CUDA build, chosen per machine) and pufferlib (the trainers' vectorised
 # | environment backend) are installed separately; see README.md.
 dependencies = [
     "gymnasium>=1.2.3",
@@ -32,3 +32,8 @@ addopts = "--import-mode=importlib"
 python_files = ["test_*.py"]
 # | Parked cut files are never collected.
 norecursedirs = ["to_delete", ".venv"]
+
+[dependency-groups]
+docs = [
+    "zensical>=0.1.5",
+]

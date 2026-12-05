@@ -1,6 +1,6 @@
 # CCDIP — repository context
 
-What the repository contains: structure, the data that flows between its parts, and the dependencies. Each package's `CONTEXT.md` describes that package's files. `README.md` has the setup and the commands that reproduce the paper.
+What the repository contains: structure, the data that flows between its parts, and the dependencies. Each package's `CONTEXT.md` describes that package's files. `README.md` has the setup and the smoke-test commands; the cluster job files under `extras/server_instructions/scripts/` reproduce the paper.
 
 ## Top level
 
@@ -12,6 +12,8 @@ human_modeling/data/        exp1_filtered.zip -> exp1_filtered.json, the human t
 human_modeling/inference/   cognitive-profile inference, model comparison, recovery, validation
 extras/server_instructions/ NYU HPC notes and Slurm job files
 docs/                       simulator and model documentation (Markdown, GitHub-rendered); docs/media/ holds the README animation
+zensical.toml               builds docs/ into a documentation site (Zensical)
+.github/workflows/docs.yml  builds that site and publishes it to GitHub Pages
 index.html                  browser entry point (Pyodide)
 pyproject.toml, uv.lock     dependencies (Python >= 3.13); torch and pufferlib are installed separately
 ```
@@ -34,4 +36,4 @@ The pair used by every paper result is committed in `human_modeling/inference/ch
 
 ## Dependencies
 
-`pyproject.toml`: gymnasium, numpy, scipy, statsmodels (participant tests), matplotlib, loguru, tqdm, tyro (trainer CLIs), tensorboard (training curves), pygame and imageio[pyav] (videos), pytest. Installed separately: torch (CPU or CUDA build per machine) and, for cluster training only, pufferlib (vectorised environments).
+`pyproject.toml`: gymnasium, numpy, scipy, statsmodels (participant tests), matplotlib, loguru, tqdm, tyro (trainer CLIs), tensorboard (training curves), pygame and imageio[pyav] (videos), pytest. Installed separately: torch (CPU or CUDA build per machine) and, for cluster training only, pufferlib (vectorised environments). The `docs` dependency group holds zensical, used only to build the documentation site.

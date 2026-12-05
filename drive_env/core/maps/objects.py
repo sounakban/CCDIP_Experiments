@@ -4,7 +4,9 @@ Each object is a Python dict describing gameplay & rendering features.
 """
 from ..config import TILE_SIZE_M
 
-# Sprite asset paths (PNG)
+# ===========================================================================
+# 1. Sprite asset paths (PNG)
+# ===========================================================================
 ASSETS = {
     "car_player": "drive_env/core/assets/car_player.png",
     "road_asphalt": "drive_env/core/assets/road_asphalt.png",
@@ -40,7 +42,11 @@ ASSETS = {
     "bound_intersection": "drive_env/core/assets/bound_intersection.png",
 }
 
-#| Name to numerical ID mappings for observation for ML training
+# ===========================================================================
+# 2. Observation ids
+# ===========================================================================
+
+# | Name to numerical ID mappings for observation for ML training
 # | NOTE: Each id is a one-hot position in the trained networks' input, so the numbers are
 # | fixed: never renumber, and keep "object_flag" at 39 (the one-hot width is max id + 1 = 40).
 # | The ids have gaps: objects the map generator never produces have no id.
@@ -77,6 +83,10 @@ objectID_dict = {
     "object_flag": 39,
 }
 
+# ===========================================================================
+# 3. Tile types
+# ===========================================================================
+
 # | Road types define steering multiplier and acceleration factor
 # |  Any steer_mult other than 1.0 marks a slippery tile (random lane snaps, see mdp.py);
 # |  the value itself is otherwise unused
@@ -93,7 +103,9 @@ TILE_TYPES = {
     "I": { "name": "bound_intersection","steer_mult": 0.0, "accel_mult": 0.0, "sprite": ASSETS["bound_intersection"], "type": "boundary",},  # impassable
 }
 
-# | Dynamic & static objects
+# ===========================================================================
+# 4. Dynamic and static objects
+# ===========================================================================
 
     # | Reused properties
 sign_properties = {"w": TILE_SIZE_M * 1.2,

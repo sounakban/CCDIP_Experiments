@@ -1,6 +1,6 @@
 # Rewards
 
-Three different reward signals live in this repository, and confusing them is the most common mistake when adapting the task. From the outside in:
+Three different reward signals live in this repository. These are:
 
 | signal | who sees it | where it is defined |
 |---|---|---|
@@ -10,7 +10,7 @@ Three different reward signals live in this repository, and confusing them is th
 
 ## The task score
 
-The score starts at 500 (half the map's row count, rounded to the nearest hundred) and, in the browser, only ever falls:
+The score starts at 500 (half the map's row count, rounded to the nearest hundred), with the following penalties:
 
 | event | change | simulator detail |
 |---|---|---|
@@ -32,11 +32,11 @@ Every step's change is returned by `CarMDP.step` as its reward and recorded in t
 | the step budget runs out (truncation) | -1 |
 | anything else, including reaching the finish line and collecting or missing a flag | 0 |
 
-The wrapper also sets the simulator's time penalty to zero, so `mdp.score` inside a Gymnasium episode falls only with collisions and missed flags, and jumps by 100 at the finish line (the goal reward the wrapper sets on the simulator). A policy trained on this reward alone learns to avoid collisions and to finish; it has no reason to collect flags or to drive fast beyond the truncation deadline. The included model's policies therefore use their own shaped rewards, which is where the cognitive profile enters.
+The wrapper also sets the simulator's time penalty to zero, so `mdp.score` inside a Gymnasium episode falls only with collisions and missed flags, and jumps by 100 at the finish line (the goal reward the wrapper sets on the simulator). A policy trained on this reward alone learns to avoid collisions and to finish; it has no reason to collect flags or to drive fast beyond the truncation deadline. The included model's policies therefore use their own shaped rewards, which are also used to control behavior under various cognitive profiles.
 
 ## The policies' rewards
 
-- The **subtask policy** is rewarded for reaching a goal a few meters ahead and penalized for missing it, for slow driving and for changing its action, plus a fraction of the Gymnasium reward. Details in [Subtask policy](../model/subtask_policy.md).
-- The **subtask-selection policy** is rewarded per subtask with a sum of terms weighted by the cognitive profile: a collision penalty, an attentional cost per attended car per step, a cost for choosing a near goal, and a penalty for goals far from a flag. Details in [Subtask-selection policy](../model/subtask_selection_policy.md).
+- The **subtask policy** is rewarded for reaching a subgoal along the way, and penalized for missing the subgoal, slow driving, and executing different actions in consecutive timesteps (to prevent jittery behavior), plus a fraction of the Gymnasium reward (which captures the collision penalty). The terms and their defaults are arguments of its trainer, `modules/hierarchical_model/SP/train_llp_PPO.py`; the paper gives the full reward.
+- The **subtask-selection policy** is rewarded per subtask with a sum of terms weighted by the cognitive profile: a collision penalty, an attentional cost per attended car per step, a penalty for choosing a near goal and a goal far from a flag. `hlp_collect_rollout` in `modules/hierarchical_model/SSP/hlp_core.py` computes it; the paper gives the full reward.
 
 Neither of these is a property of the environment. A different model is free to train on the task score, on the sparse reward or on anything it computes from the observation.

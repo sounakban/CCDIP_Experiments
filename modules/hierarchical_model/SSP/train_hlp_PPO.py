@@ -70,11 +70,11 @@ class Args:
     # ----- PPO and environment settings -----
 
     env_id: str = "CarDrivingEnv-v0"
-    # | Laptop smoke sizes; the cluster job file passes the paper's
-    # | 1.5B frames, 432 envs and 200 blocks per iteration.
     total_timesteps: int = 20_000
+    """Laptop smoke size; the cluster job file passes the paper's 1.5B frames."""
     learning_rate: float = 2.5e-4
     num_envs: int = 4
+    """Laptop smoke size; the cluster job file passes the paper's 432 environments."""
     anneal_lr: bool = False
     gamma: float = 0.99
     gae_lambda: float = 0.95
@@ -191,7 +191,8 @@ class Args:
 
     # [HLP-delta] Rollout structure
     num_hlp_steps: int = 16
-    """Number of HLP blocks per iteration (analogous to num_steps in cleanRL's PPO)."""
+    """Number of HLP blocks per iteration (analogous to num_steps in cleanRL's PPO). Laptop
+    smoke size; the cluster job file passes the paper's 200."""
 
     # [HLP-delta] Fixed LLP obs parameter — HLP-side choice, NOT loaded from checkpoint.
     # The LLP was trained over a range of env_reward_coef values; HLP training fixes it
@@ -209,16 +210,27 @@ class Args:
     # live env. Passing any of these on the CLI has no effect. The ONE LLP-side value
     # that IS taken from Args (not the checkpoint) is llp_env_reward_coef above.
     sub_episode_horizon: int = 100
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     goal_forward_m_min: float = 0.2
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     goal_forward_m_max: float = 12.0
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     goal_radius_m: float = 1.0
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     llp_reach_reward: float = 0.0
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     llp_miss_penalty: float = 0.0
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     llp_truncation_penalty: float = 0.0
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     llp_miss_ends_subepisode: bool = False
+    """Set from the SP checkpoint's hrl_llp_metadata.json; a value passed here is ignored."""
     visible_width: float = 8.0
+    """Measured from a live environment at startup; a value passed here is ignored."""
     visible_height: float = 11.0
+    """Measured from a live environment at startup; a value passed here is ignored."""
     max_speed: float = 30.0
+    """Measured from a live environment at startup; a value passed here is ignored."""
     y_max: float = 0.0  # filled from env at runtime
 
     # Computed at runtime

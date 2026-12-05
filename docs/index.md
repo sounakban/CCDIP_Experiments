@@ -1,6 +1,6 @@
 # PsychDrive: the CCDIP driving task
 
-A driving task built for cognitive modeling, and a hierarchical deep RL model trained to produce varying behavior under distinct cognitive profiles (implemented as model parameters). The same simulator is used for online behavioral data collection (through a browser interface), train a deep a reinforcement-learning agent (through an OpenAI gymnasium interface).
+A driving task built for cognitive modeling, and a hierarchical deep RL model trained to produce varying behavior under distinct cognitive profiles (implemented as model parameters). The same simulator is used for online behavioral data collection (through a browser interface) and to train a deep reinforcement-learning agent (through a Gymnasium interface).
 
 <p align="center">
   <img src="media/construal.gif" alt="A CCDIP agent driving: the participant's view beside the model's construal" width="446">
@@ -8,7 +8,7 @@ A driving task built for cognitive modeling, and a hierarchical deep RL model tr
 
 *Left: the task, as a human participant sees it. Right: simulated rollout of a fitted hierarchical policy on the same map; cars it attends to stay solid, cars it ignores fade, and the green circle is the subgoal it chose along the way.*
 
-These pages document the simulator for people who want to use the task with their own models, and the included model for people who want to reproduce results dicussed in Banerjee, S., Gopinath, D. E., Yang, B., Sumner, E., Rosman, G., Vinitsky, E., & Ho, M. K. (2026). *Inferring cognitive profiles with cognition-conditioned deep inverse planning* [Manuscript submitted for publication].
+These pages document the simulator for people who want to use the task with their own models, and the included model for people who want to reproduce results discussed in Banerjee, S., Gopinath, D. E., Yang, B., Sumner, E., Rosman, G., Vinitsky, E., & Ho, M. K. (2026). *Inferring cognitive profiles with cognition-conditioned deep inverse planning* (arXiv:2612.04336). arXiv. https://arxiv.org/abs/2612.04336
 
 ## The task
 
@@ -29,21 +29,19 @@ To step the environment in Python, see [Getting started](getting_started.md#1-st
 | [Dynamics and maps](environment/dynamics.md) | the physics, traffic, hazards and procedural road generation |
 | [Telemetry and data](environment/telemetry.md) | the recorded frame format, the example dataset and how to load it |
 | [Graphics](environment/graphics.md) | the browser renderer and the headless video renderer |
-| [The model](model/overview.md) | how CCDIP turns a cognitive profile into action likelihoods |
-| [Subtask policy](model/subtask_policy.md) | the low-level driving policy and its training |
-| [Subtask-selection policy](model/subtask_selection_policy.md) | the profile-conditioned high-level policy, its training and the committed checkpoint |
-| [Inference](model/inference.md) | fitting a profile to a human episode, comparing model variants, validating by rollout |
-| [Using your own model](model/custom_models.md) | the entry points for a different agent, a different policy pair or a different likelihood |
+| [Modeling and inference](model/modeling_and_inference.md) | the two policies of the included model, its shipped checkpoint, and fitting a cognitive profile to a human episode |
 
 
 ## Citation
 
 ```bibtex
-@inproceedings{banerjee2027ccdip,
-  title     = {Inferring Cognitive Profiles with Cognition-Conditioned Deep Inverse Planning},
-  author    = {Banerjee, Sounak and Gopinath, Deepak Edakkattil and Yang, Bonnie and Sumner, Emily and Rosman, Guy and Vinitsky, Eugene and Ho, Mark K.},
-  booktitle = {International Conference on Learning Representations (ICLR)},
-  year      = {2027},
-  note      = {TODO: replace with the final entry once the proceedings are out}
+@misc{banerjee2026inferringcognitiveprofilescognitionconditioned,
+      title={Inferring cognitive profiles with cognition-conditioned deep inverse planning},
+      author={Sounak Banerjee and Deepak Edakkattil Gopinath and Bonnie Yang and Emily Sumner and Guy Rosman and Eugene Vinitsky and Mark K Ho},
+      year={2026},
+      eprint={2612.04336},
+      archivePrefix={arXiv},
+      primaryClass={cs.AI},
+      url={https://arxiv.org/abs/2612.04336},
 }
 ```

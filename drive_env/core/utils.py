@@ -19,12 +19,12 @@ def process_map(mapData: Dict) -> Tuple:
         returns tuple of text layout, list of objects, and player position
     """
     map_base = mapData['base']
-    
+
     objects = []
     for objName, objData in mapData['objects']:
         if objName in OBJECTS:
             spec = OBJECTS[objName]
-            x = objData["x"]*TILE_SIZE_M + TILE_SIZE_M/2 
+            x = objData["x"]*TILE_SIZE_M + TILE_SIZE_M/2
             y = objData["y"]*TILE_SIZE_M + TILE_SIZE_M/2
             vx = objData.get("vx", spec["vx"]); vy = objData.get("vy", spec["vy"])
             objects.append(Obj(
@@ -50,13 +50,13 @@ def process_map(mapData: Dict) -> Tuple:
 def get_obs_window_dims(map_width: int
                     ) -> Tuple[int, int]:
     """
-    Returns the visibility window dimensions 
+    Returns the visibility window dimensions
 
     Args:
         map_width (int): The width of the map
-    
+
     Returns:
-        integer tuple representing the width and height of the window 
+        integer tuple representing the width and height of the window
     """
     visible_width_tiles = int(map_width)
     visible_height_tiles = VISIBILITY_HEIGHT
@@ -71,7 +71,7 @@ def get_obs_window(visible_height_tiles: int,
                     ) -> Tuple[float, float, int, int, int, int]:
     """
     Returns the visibility window dimensions, expressed as row and column (tile) numbers
-    
+
     :param visible_height_tiles: Height of the observation window (tile count)
     :type visible_height_tiles: int
     :param visible_width_tiles: Width of the observation window (tile count)
@@ -121,11 +121,11 @@ def initialize_world(map_data: dict,
     Returns:
         tiles, objects, player, mdp, (visible_width, visible_height)
     """
-    #| Get map details
+    # | Get map details
     tiles, objects, plr_x, plr_y = process_map(map_data)
     plr_y = plr_start_y or plr_y
 
-    #| Set up World and MDP
+    # | Set up World and MDP
     world = World(tiles=tiles, tile_size=TILE_SIZE_M, tile_types=TILE_TYPES)
     px = plr_x * TILE_SIZE_M + TILE_SIZE_M/2
     py = plr_y * TILE_SIZE_M + TILE_SIZE_M/2

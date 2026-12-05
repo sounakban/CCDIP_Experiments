@@ -1,0 +1,71 @@
+# | Documentation site built from docs/ with Zensical.
+# |   Preview while editing:  uv run --group docs zensical serve
+# |   Build into site/:       uv run --group docs zensical build --strict
+# | .github/workflows/docs.yml builds the site and publishes it to GitHub Pages on every push
+# |  to main that touches the docs.
+
+[project]
+site_name = "PsychDrive"
+site_description = "The CCDIP driving task, its Gymnasium and browser interfaces, and the included cognitive-profile model."
+site_url = "https://sounakban.github.io/CCDIP_Experiments/"
+repo_url = "https://github.com/sounakban/CCDIP_Experiments"
+repo_name = "CCDIP_Experiments"
+
+# | Same order as the page table on the front page
+nav = [
+  { "Home" = "index.md" },
+  { "Installation" = "installation.md" },
+  { "Getting started" = "getting_started.md" },
+  { "Environment" = [
+    { "The task" = "environment/task.md" },
+    { "Observations" = "environment/observations.md" },
+    { "Actions" = "environment/actions.md" },
+    { "Rewards" = "environment/rewards.md" },
+    { "Dynamics and maps" = "environment/dynamics.md" },
+    { "Telemetry and data" = "environment/telemetry.md" },
+    { "Graphics" = "environment/graphics.md" },
+  ] },
+  { "Model" = [
+    { "Modeling and inference" = "model/modeling_and_inference.md" },
+  ] },
+]
+
+# | Typesets the $...$ and $$...$$ math in dynamics.md (pymdownx.arithmatex below)
+extra_javascript = ["https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"]
+
+[project.theme]
+language = "en"
+features = [
+  "content.code.copy",       # copy button on code blocks
+  "navigation.footer",       # previous / next page links under each page
+  "navigation.sections",     # the nav groups become sidebar sections
+  "navigation.top",          # back-to-top button
+  "search.highlight",
+]
+
+# | Follows the reader's system setting until the header toggle picks light or dark
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.markdown_extensions]
+md_in_html = {}
+tables = {}
+toc.permalink = true                  # link anchor beside each heading
+pymdownx.arithmatex.generic = true    # math, typeset by MathJax (extra_javascript above)
+pymdownx.highlight = {}
+pymdownx.magiclink = {}               # bare URLs become links, as on GitHub
+pymdownx.superfences = {}

@@ -20,6 +20,10 @@ from drive_env.core.maps.mapgenerator import MapGenerator
 
 
 
+# ===========================================================================
+# 1. Gymnasium environment
+# ===========================================================================
+
 class CarDrivingEnv(gym.Env):
     # | Gym properties
     metadata = {"render_modes": ["human"], "render_fps": FPS}
@@ -57,9 +61,8 @@ class CarDrivingEnv(gym.Env):
         self.seed = seed
         self.mdp_cls = CarMDP
         self.plr_start_y_arg = plr_start_y_arg
-        # [HLP-density] Optional per-episode traffic-density randomization (training only).
-        # None/None => disabled => map generator keeps its default spacing (buffer_y=3), so
-        # every existing caller and all eval/deploy are byte-for-byte unchanged.
+        # | [HLP-density] Optional per-episode traffic-density randomization (training only).
+        # | With both bounds None it is off, and the map generator keeps its default car spacing.
         self.car_buffer_y_min = car_buffer_y_min
         self.car_buffer_y_max = car_buffer_y_max
 
@@ -98,9 +101,9 @@ class CarDrivingEnv(gym.Env):
     def _reset_world(self):
         self.time_step = 0
 
-        # [HLP-density] Per-episode traffic-density randomization. Gated: only overrides the
-        # generator's car spacing when a bound is set (else current behaviour is untouched).
-        # The map regenerates every reset, so a fresh spacing here applies to this episode.
+        # | [HLP-density] Per-episode traffic-density randomization. It overrides the generator's
+        # |  car spacing only when a bound is set; otherwise the generator's default spacing applies.
+        # | The map regenerates every reset, so a fresh spacing here applies to this episode.
         if self.car_buffer_y_min is not None or self.car_buffer_y_max is not None:
             _lo = self.car_buffer_y_min if self.car_buffer_y_min is not None else 3
             _hi = self.car_buffer_y_max if self.car_buffer_y_max is not None else 3
@@ -157,17 +160,17 @@ class CarDrivingEnv(gym.Env):
     def _get_episode_outcome_info(self, info: Dict[str, Any]) -> Dict[str, Any]:
         event = info.get("event", "")
 
-        # [HLP-delta] per-step collision signal (a crash never ends the episode)
+        # | [HLP-delta] per-step collision signal (a crash never ends the episode)
         is_collision = int(event.startswith("crash:"))
-        # [HLP-flag] per-step flag outcome signals — consumed ONLY by the HLP block reward
-        # (goal-selection driver). LLP-facing shaping (sparse1) is untouched, so the LLP
-        # stays flag-blind. Flag-specific match: future miss-able object kinds do not join
-        # this signal. Pickup event is "interact:object_flag" (flag reward=0.0, removed);
-        # miss event is "miss:object_flag" (raw penalty −1.0, removed) — see mdp.py.
+        # | [HLP-flag] per-step flag outcome signals — consumed ONLY by the HLP block reward
+        # |  (goal-selection driver). LLP-facing shaping (sparse1) does not use them, so the
+        # |  LLP stays flag-blind. The match is flag-specific: other missable object kinds would
+        # |  not count. Pickup event is "interact:object_flag" (flag reward=0.0, removed);
+        # |  miss event is "miss:object_flag" (raw penalty −1.0, removed) — see mdp.py.
         is_flag_miss = int(event.startswith("miss:object_flag"))
         is_flag_collect = int(event == "interact:object_flag")
-        # [HLP-exp] obs_idx: maps obs object-section position j → obj_state row index.
-        # Padded to CarMDP.MAX_OBJECTS with -1 for unused slots (fixed shape for vectorised envs).
+        # | [HLP-exp] obs_idx: maps obs object-section position j → obj_state row index.
+        # | Padded to CarMDP.MAX_OBJECTS with -1 for unused slots (fixed shape for vectorized envs).
         _obs_idx_pad = np.full(CarMDP.MAX_OBJECTS, -1, dtype=np.int32)
         _obs_idx_pad[:len(self.mdp._obs_idx)] = self.mdp._obs_idx
         info.update({
@@ -223,7 +226,7 @@ class CarDrivingEnv(gym.Env):
         :rtype: float
         """
 
-        ## Episode Event Rewards ##
+        # | Episode event rewards
         if terminated and reward > 0:
             return 0.0
         elif  reward < 0 and any(e in info.get('event', '') for e in ['crash','interact']):
@@ -280,6 +283,10 @@ class CarDrivingEnv(gym.Env):
         pass
 
 
+# ===========================================================================
+# 2. Observation preprocessing
+# ===========================================================================
+
 def preprocess_obs(
     obs_flat: torch.Tensor,
     visible_width: float,
@@ -335,6 +342,10 @@ def preprocess_obs(
         out = out.reshape(*original_shape[:-1], -1)
     return out
 
+
+# ===========================================================================
+# 3. Observation encoder
+# ===========================================================================
 
 class MultiEncoder(nn.Module):
     """Observation encoder with per-entity encoding and max pooling over tiles and objects.
@@ -402,9 +413,9 @@ class MultiEncoder(nn.Module):
         object_obs = obs[:, 1 + self.tile_obs_size:, :]        # (batch, N_objects, ef)
 
         # | 5. Encode and pool
-        # Ego is a single entity — no pooling needed
+        # | Ego is a single entity — no pooling needed
         ego_encoded    = self.ego_encoder(ego_obs)                        # (batch, ego_hidden)
-        # Each tile/object encoded independently, then max-pool over entity dim
+        # | Each tile/object encoded independently, then max-pool over entity dim
         tile_encoded   = self.tile_encoder(tile_obs).max(dim=1).values    # (batch, tile_hidden)
         object_encoded = self.object_encoder(object_obs).max(dim=1).values  # (batch, object_hidden)
 
@@ -423,10 +434,11 @@ class MultiEncoder(nn.Module):
 
 
 
-#############################################################
-# Gymnasium registration for drive_env environments.        #
-# Import this module (or drive_env) before calling GymEnv.  #
-#############################################################
+# ===========================================================================
+# 4. Gymnasium registration
+# ===========================================================================
+
+# | Import this module (or drive_env) before calling GymEnv.
 
 def register_envs() -> None:
     """Register PsychDrive Gymnasium environments."""

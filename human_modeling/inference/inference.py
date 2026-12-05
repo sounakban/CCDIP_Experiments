@@ -2,7 +2,8 @@
 
 The package imports nothing else from ``human_modeling`` and must not start.
 
-The method is summarized in docs/model/inference.md (*Scoring one episode*, step 5).
+The method is outlined in docs/model/modeling_and_inference.md (*Inference*) and described
+in full in the paper (arXiv:2612.04336).
 Everything here is plain array bookkeeping in log space — no network calls; the two
 probability tables (``log ρ`` from model/choice.py, ``log b`` from model/emission.py)
 and the θ-free kernel (model/kernel.py) are inputs.

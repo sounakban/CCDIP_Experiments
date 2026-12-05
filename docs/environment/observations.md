@@ -1,6 +1,6 @@
 # Observations
 
-The simulator exposes two views of the same state: a fixed-size numeric array for policies, and a dictionary of named fields for recording and inspection. Both describe only the **visible window**: the eight tile columns of the map and about twelve rows around the ego car, ten ahead and two behind.
+The simulator exposes two views of the same state: a fixed-size numeric array for policies, and a dictionary of named fields for recording and inspection. Both describe only the **visible window**: the eight tile columns of the map and about twelve rows around the ego car, nine ahead and two behind.
 
 ## The policy observation: 137 rows x 7 features
 
@@ -64,5 +64,5 @@ Positions and velocities here are absolute, in meters. `drive_env/core/data_conv
 
 The policy pair does not consume the raw array directly:
 
-- The subtask policy appends six values: its subgoal's offset from the car (two values), the share of its 100-frame time limit already used, the two components of its previous action, and how heavily it is penalized for collisions ([Subtask policy](../model/subtask_policy.md)).
-- The subtask-selection policy extracts the six nearest cars into dedicated slots, appends the nearest flag and the cognitive profile, and hides cars from the subtask policy by zeroing their rows ([Subtask-selection policy](../model/subtask_selection_policy.md)).
+- The subtask policy appends six values: its subgoal's offset from the car (two values), the share of its 100-frame time limit already used, the two components of its previous action, and how heavily it is penalized for collisions ([Modeling and inference](../model/modeling_and_inference.md)).
+- The subtask-selection policy extracts the six nearest cars into dedicated slots, appends the nearest flag and the cognitive profile, and hides cars from the subtask policy by zeroing their rows ([Modeling and inference](../model/modeling_and_inference.md)).
