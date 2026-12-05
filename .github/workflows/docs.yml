@@ -32,7 +32,8 @@ jobs:
     steps:
       - uses: actions/configure-pages@v6
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      # | setup-uv publishes no moving major tag (such as v10), so the exact release is pinned
+      - uses: astral-sh/setup-uv@v10.4.2
       # | Only the docs group, at the versions in uv.lock: the simulator and model
       # |  dependencies are not needed for the site
       - run: uv sync --locked --only-group docs
